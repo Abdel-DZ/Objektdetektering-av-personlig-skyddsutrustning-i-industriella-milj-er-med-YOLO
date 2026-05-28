@@ -1,0 +1,20 @@
+# ByteTrack configuration for stable ID tracking
+
+# Detection thresholds
+track_high_thresh: 0.5
+track_low_thresh: 0.1
+new_track_thresh: 0.7
+
+# Tracking parameters
+track_buffer: 30
+match_thresh: 0.8
+
+# Motion and association settings
+proximity_thresh: 0.5
+appearance_thresh: 0.25
+
+# Lost track handling
+max_time_lost: 30
+
+# Kalman filter settings (smoothing)
+motion: constant_velocity

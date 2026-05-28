@@ -1,0 +1,52 @@
+{
+    "SECRET_KEY": "CHANGE_THIS_SECRET_KEY",
+    "DATABASE_URL": "postgresql://postgres:BonjourPalestro!2025!@localhost:5432/safetyvision",
+    "CORS_ALLOWED_ORIGINS": [
+        "*"
+    ],
+    "VIDEO_ENGINE_PATH": "engine/",
+    "LOG_LEVEL": "INFO",
+    "FEATURE_FLAGS": {
+        "ENABLE_LIVE_VIEW": true,
+        "ENABLE_VIDEO_PROCESSING": true,
+        "ENABLE_ALERTS": true
+    },
+    "PPE_PROFILES": {
+        "active_profile": "default",
+        "profiles": {
+            "default": {
+                "name": "Default",
+                "required_ppe": [
+                    "helmet",
+                    "vest"
+                ]
+            },
+            "factory": {
+                "name": "Factory",
+                "required_ppe": [
+                    "helmet",
+                    "vest",
+                    "gloves",
+                    "safety_shoes"
+                ]
+            },
+            "construction": {
+                "name": "Construction",
+                "required_ppe": [
+                    "helmet",
+                    "vest",
+                    "safety_shoes",
+                    "goggles"
+                ]
+            },
+            "laboratory": {
+                "name": "Laboratory",
+                "required_ppe": [
+                    "mask",
+                    "gloves",
+                    "goggles"
+                ]
+            }
+        }
+    }
+}

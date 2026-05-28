@@ -1,0 +1,26 @@
+# Dataset configuration
+path: ../data/processed # root folder för train/val/test
+
+train: images/train
+val: images/val
+test: images/test
+nc: 17
+
+names:
+  0: helmet
+  1: vest
+  2: gloves
+  3: goggles
+  4: mask
+  5: ear_protection
+  6: safety_shoes
+  7: overall
+  8: head
+  9: face
+  10: ear
+  11: hands
+  12: foot
+  13: person
+  14: machine
+  15: vehicle
+  16: safety_cone

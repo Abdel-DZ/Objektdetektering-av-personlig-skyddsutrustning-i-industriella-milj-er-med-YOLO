@@ -1,0 +1,72 @@
+# backend/main.py
+
+# ------------------------------------------------------------
+# FASTAPI ROOT APPLICATION
+# Loads settings, initializes DB, mounts API routers and configures CORS.
+# This is the main entry point for the backend server.
+# ------------------------------------------------------------
+
+import json
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+# Load settings
+with open("settings.json") as f:
+    settings = json.load(f)
+
+# Import API routers
+from api.auth_api import router as auth_router
+from api.users_api import router as users_router
+from api.alerts_api import router as alerts_router
+from api.stats_api import router as stats_router
+from api.video_api import router as video_router
+from api.events_api import router as events_router
+from api.liveview_api import router as liveview_router
+from api.engine_api import router as engine_router
+from api.incident_api import router as incident_router
+# DISABLED: realtime_api conflicts with liveview_api on ws://realtime/ws
+# from api.realtime_api import router as realtime_router
+
+# ------------------------------------------------------------
+# DATABASE INITIALIZATION
+# Import all models so Base knows about them, then create tables
+# ------------------------------------------------------------
+from infrastructure.persistence.db import Base, engine
+from domain.entities.alerts import Alert
+from domain.entities.events import Event
+from domain.entities.incident import Incident
+
+Base.metadata.create_all(bind=engine)
+
+# Root FastAPI application
+app = FastAPI(
+    title="SafetyVision Backend",
+    description="Backend API for real-time safety monitoring dashboard",
+    version="1.0.0",
+)
+
+# CORS configuration
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings["CORS_ALLOWED_ORIGINS"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Mount routers
+app.include_router(auth_router)
+app.include_router(users_router)
+app.include_router(alerts_router)
+app.include_router(stats_router)
+app.include_router(video_router)
+app.include_router(events_router)
+app.include_router(liveview_router)
+app.include_router(engine_router)
+app.include_router(incident_router)
+# DISABLED: app.include_router(realtime_router)
+
+
+@app.get("/")
+def root():
+    return {"status": "ok", "message": "SafetyVision backend is running"}

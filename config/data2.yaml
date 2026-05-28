@@ -1,0 +1,20 @@
+path: ..\data\processed1
+train: images/train
+val: images/val
+test: images/test
+
+nc: 13
+names:
+  0: person
+  1: helmet
+  2: safety_vest
+  3: gloves
+  4: goggles
+  5: face_mask
+  6: safety_shoes
+  7: machinery
+  8: vehicle
+  9: face
+  10: head
+  11: hands
+  12: ear

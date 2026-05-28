@@ -1,0 +1,132 @@
+// frontend/src/components/liveview/AlertList.jsx
+
+// ------------------------------------------------------------
+// ALERT LIST PANEL
+// Displays active alerts with severity, timestamp and description.
+// ------------------------------------------------------------
+
+import React from "react";
+import { SEV_COLOR } from "../../components/Styles";
+
+export default function AlertList({ alerts }) {
+  // Count critical alerts
+  const criticalCount = alerts.filter((a) => a.severity === "critical").length;
+
+  return (
+    <div
+      style={{
+        background: "#1A1D23",
+        borderRadius: 6,
+        display: "flex",
+        flexDirection: "column",
+        overflow: "hidden",
+        border: "1px solid #2A2E36",
+        height: "calc(100vh - 120px)", // Fixed height — scrolls inside, never grows beyond viewport
+      }}
+    >
+      {/* Header */}
+      <div
+        style={{
+          padding: "14px 16px",
+          borderBottom: "1px solid #2A2E36",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexShrink: 0,
+        }}
+      >
+        <span
+          style={{
+            fontSize: 10,
+            letterSpacing: 2,
+            textTransform: "uppercase",
+            color: "#6B7280",
+          }}
+        >
+          Aktiva Alerts
+        </span>
+
+        <span
+          style={{
+            background: "#EF4444",
+            color: "#fff",
+            padding: "2px 6px",
+            borderRadius: 4,
+            fontSize: 10,
+            fontWeight: 600,
+          }}
+        >
+          {criticalCount} KRITISKA
+        </span>
+      </div>
+
+      {/* Scrollable alert list */}
+      <div
+        style={{
+          overflowY: "auto",
+          display: "flex",
+          flexDirection: "column",
+          gap: 0,
+          flex: 1,
+          minHeight: 0,
+        }}
+      >
+        {alerts.map((alert) => (
+          <div
+            key={alert.id + alert.timestamp}
+            style={{
+              padding: "10px 16px",
+              borderBottom: "1px solid #1F2329",
+              borderLeft: `3px solid ${SEV_COLOR[alert.severity] || "#6B7280"}`,
+              background:
+                alert.severity === "critical" ? "#EF444408" : "transparent",
+            }}
+          >
+            {/* Severity + timestamp */}
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                marginBottom: 4,
+              }}
+            >
+              <span
+                style={{
+                  background: SEV_COLOR[alert.severity] || "#6B7280",
+                  color: "#000",
+                  padding: "2px 6px",
+                  borderRadius: 4,
+                  fontSize: 10,
+                  fontWeight: 600,
+                  textTransform: "uppercase",
+                }}
+              >
+                {alert.severity}
+              </span>
+
+              <span
+                style={{
+                  fontSize: 10,
+                  color: "#4B5563",
+                  fontFamily: "'Roboto Mono', monospace",
+                }}
+              >
+                {new Date(alert.timestamp).toLocaleTimeString("sv-SE")}
+              </span>
+            </div>
+
+            {/* Description */}
+            <div style={{ fontSize: 12, color: "#D1D5DB", lineHeight: 1.4 }}>
+              {alert.description}
+            </div>
+
+            {/* Frame + person */}
+            <div style={{ fontSize: 10, color: "#4B5563", marginTop: 3 }}>
+              FRM:{alert.frame_id} · P#{alert.person_id}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
