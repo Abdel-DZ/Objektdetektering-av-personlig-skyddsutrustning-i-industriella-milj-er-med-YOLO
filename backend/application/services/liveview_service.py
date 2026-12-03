@@ -33,7 +33,9 @@ class LiveViewService:
         """
         try:
             while websocket in self.active_connections:
-                payload = get_live_frame()
+                # YOLO is CPU/GPU-bound; run it in a thread so the server
+                # keeps handling other requests while a frame is processed
+                payload = await asyncio.to_thread(get_live_frame)
 
                 # Skip empty frames (camera not ready, YOLO warmup, etc.)
                 if payload is None:
@@ -60,7 +62,7 @@ class LiveViewService:
         Legacy method kept for compatibility.
         """
         try:
-            payload = get_live_frame()
+            payload = await asyncio.to_thread(get_live_frame)
 
             if payload is None:
                 return

@@ -81,7 +81,7 @@ def sort_alerts(alerts):
 
 
 def evaluate_all_alerts(frame_state, static_zones=None):
-    frame_id = getattr(frame_state, "frame_id", 0)
+    frame_id = frame_state.get("frame_id", 0)
 
     alerts_ppe = evaluate_ppe(frame_state)
     alerts_rules = evaluate_frame_rules(frame_state)

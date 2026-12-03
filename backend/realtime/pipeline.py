@@ -9,21 +9,19 @@ import time
 from ultralytics import YOLO
 from deep_sort_realtime.deepsort_tracker import DeepSort
 
-# ------------------------------------------------------------
-# SAFETY ENGINE IMPORTS (added, required for alerts)
-# ------------------------------------------------------------
-from engine.objects import extract_objects_from_yolo, match_objects
-from engine.frame_state import build_frame_state
-from engine.alerts import evaluate_all_alerts
+from engine.settings import get_detection_settings
 
 
 # Pipeline class
 # Loads YOLO model and performs inference on frames
 
 class Pipeline:
-    def __init__(self, model_path="models/model5.pt"):
+    def __init__(self, model_path=None, confidence=None):
+        det = get_detection_settings()
+        self.confidence = confidence if confidence is not None else det["confidence"]
+
         # Load YOLO model
-        self.model = YOLO(model_path)
+        self.model = YOLO(model_path or det["model_path"])
 
         # ------------------------------------------------------------
         # DEEPSORT TRACKER — runs in background to stabilize YOLO IDs
@@ -52,7 +50,7 @@ class Pipeline:
         # ------------------------------------------------------------
         # FIX: ENABLE YOLO TRACKING (so box.id is NOT None)
         # ------------------------------------------------------------
-        results = self.model.track(frame, persist=True, verbose=False, conf=0.1)
+        results = self.model.track(frame, persist=True, verbose=False, conf=self.confidence)
 
         # ------------------------------------------------------------
         # FORMAT PERSON DETECTIONS FOR DEEPSORT
@@ -115,16 +113,8 @@ class Pipeline:
                         best_iou = iou
                         self.id_map[yolo_id] = track.track_id
 
-        # ------------------------------------------------------------
-        # SAFETY ENGINE PIPELINE — pass id_map to stabilize person IDs
-        # ------------------------------------------------------------
-        objects = extract_objects_from_yolo(results, self.model, self.id_map)
-        relations = match_objects(objects)
-
-        frame_id = self.frame_count
-        frame_state = build_frame_state(objects, relations, frame_id)
-
-        alerts = evaluate_all_alerts(frame_state)
+        # NOTE: the safety engine is run by the caller (engine.engine),
+        # so it is not evaluated twice per frame.
 
         # Update frame count
         self.frame_count += 1

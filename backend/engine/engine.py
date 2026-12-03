@@ -22,7 +22,8 @@ from .objects import extract_objects_from_yolo
 from .objects import match_objects
 from .frame_state import build_frame_state
 from .alerts import evaluate_all_alerts
-from .ppe import check_ppe_for_person, load_required_ppe
+from .ppe import check_ppe_for_person
+from .settings import load_active_profile, get_detection_settings
 
 logger = logging.getLogger(__name__)
 
@@ -64,52 +65,10 @@ _frontend_alert_timestamps: Dict[str, float] = {}
 FRONTEND_COOLDOWN_SECONDS = 30
 
 
-# ------------------------------------------------------------
-# LOAD ACTIVE PPE PROFILE FROM SETTINGS
-# Returns active profile name and required_ppe list
-# ------------------------------------------------------------
-def load_active_profile() -> Dict[str, Any]:
-    try:
-        settings_path = os.path.join(os.path.dirname(__file__), "..", "settings.json")
-        with open(settings_path) as f:
-            settings = json.load(f)
-
-        profiles = settings.get("PPE_PROFILES", {})
-        active = profiles.get("active_profile", "default")
-        profile = profiles.get("profiles", {}).get(active)
-
-        if not profile:
-            logger.warning(f"PPE profile '{active}' not found, falling back to default.")
-            return {"active_profile": "default", "required_ppe": ["helmet", "vest"]}
-
-        required = profile.get("required_ppe", [])
-        if not required:
-            logger.warning("PPE profile has empty required_ppe, falling back to default.")
-            return {"active_profile": "default", "required_ppe": ["helmet", "vest"]}
-
-        return {
-            "active_profile": active,
-            "profile_name": profile.get("name", active),
-            "required_ppe": required
-        }
-
-    except FileNotFoundError:
-        logger.error("settings.json not found, falling back to default PPE profile.")
-        return {"active_profile": "default", "required_ppe": ["helmet", "vest"]}
-
-    except json.JSONDecodeError:
-        logger.error("settings.json is malformed, falling back to default PPE profile.")
-        return {"active_profile": "default", "required_ppe": ["helmet", "vest"]}
-
-    except Exception as e:
-        logger.error(f"Unexpected error loading PPE profile: {e}, falling back to default.")
-        return {"active_profile": "default", "required_ppe": ["helmet", "vest"]}
-
-
-def run_safety_engine(detections, model=None, static_zones=None):
-    objects = extract_objects_from_yolo(detections, model)
+def run_safety_engine(detections, model, static_zones=None, id_map=None, frame_id=0):
+    objects = extract_objects_from_yolo(detections, model, id_map)
     relations = match_objects(objects)
-    frame_state = build_frame_state(objects, relations)
+    frame_state = build_frame_state(objects, relations, frame_id)
     alerts = evaluate_all_alerts(frame_state, static_zones)
     return alerts
 
@@ -134,13 +93,16 @@ def process_video_file(file_stream) -> Dict[str, Any]:
             break
 
         detections = yolo.run(frame)
-        frame_alerts = run_safety_engine(detections)
+        frame_alerts = run_safety_engine(
+            detections, yolo.model, id_map=yolo.id_map, frame_id=frame_index
+        )
 
+        # Alerts are dicts (getattr always returned None here before)
         for alert in frame_alerts:
             alerts.append({
                 "frame": frame_index,
-                "type": getattr(alert, "type", None),
-                "severity": getattr(alert, "severity", None),
+                "type": alert.get("type"),
+                "severity": alert.get("severity"),
                 "timestamp": cap.get(cv2.CAP_PROP_POS_MSEC) / 1000.0
             })
 
@@ -182,10 +144,22 @@ def analyze_video(file_stream) -> Dict[str, Any]:
 
 # LIVE FRAME PROVIDER
 
-camera = Camera(0)
-live_yolo = Pipeline()
+# Camera and model are opened on first use, not at import time, so that
+# importing this module (e.g. for video upload or tests) doesn't grab the
+# webcam or load YOLO.
+_camera = None
+_live_yolo = None
 frame_counter = 0
 last_time = time.time()
+
+
+def _get_live_resources():
+    global _camera, _live_yolo
+    if _camera is None:
+        _camera = Camera(get_detection_settings()["camera_source"])
+    if _live_yolo is None:
+        _live_yolo = Pipeline()
+    return _camera, _live_yolo
 
 
 def get_live_frame():
@@ -196,6 +170,7 @@ def get_live_frame():
     """
     global frame_counter, last_time
 
+    camera, live_yolo = _get_live_resources()
     frame = camera.read()
     if frame is None:
         return None
@@ -215,7 +190,7 @@ def get_live_frame():
         relations = []
     else:
         relations = match_objects(objects)
-        frame_state = build_frame_state(objects, relations)
+        frame_state = build_frame_state(objects, relations, frame_counter)
         alerts = evaluate_all_alerts(frame_state)
 
     # ------------------------------------------------------------

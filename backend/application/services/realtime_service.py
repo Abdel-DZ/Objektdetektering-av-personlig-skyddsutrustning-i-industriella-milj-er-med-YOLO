@@ -51,7 +51,7 @@ class RealtimeService:
         frame_state = build_frame_state(objects, relations)
 
         # Safety engine alerts
-        alerts = run_safety_engine(yolo_results, self.pipeline.model)
+        alerts = run_safety_engine(yolo_results, self.pipeline.model, id_map=self.pipeline.id_map)
 
         # Convert persons[] for frontend
         persons = []

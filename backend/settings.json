@@ -43,5 +43,10 @@
                 ]
             }
         }
+    },
+    "DETECTION": {
+        "model_path": "models/model5.pt",
+        "confidence": 0.3,
+        "camera_source": 0
     }
 }

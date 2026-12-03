@@ -5,6 +5,7 @@
 # Handles video processing and session creation.
 # ------------------------------------------------------------
 
+import io
 import uuid
 from datetime import datetime
 from dto.engine_dto import EngineSessionDTO
@@ -23,14 +24,9 @@ class EngineService:
     async def process_video(self, file):
         EngineValidator.validate_video(file.filename)
 
-        # Save file temporarily
-        temp_name = f"temp_{uuid.uuid4()}.mp4"
+        # Run AI engine on the uploaded bytes (analyze_video expects a stream)
         content = await file.read()
-        with open(temp_name, "wb") as f:
-            f.write(content)
-
-        # Run AI engine
-        result = analyze_video(temp_name)
+        result = analyze_video(io.BytesIO(content))
 
         # Save session
         session = self.repo.create_session(

@@ -1,0 +1,73 @@
+# engine/settings.py
+
+# ------------------------------------------------------------
+# ENGINE SETTINGS
+# Reads backend/settings.json once and re-reads it only when the file
+# changes on disk (e.g. after the PPE profile is switched), instead of
+# opening the file for every video frame.
+# ------------------------------------------------------------
+
+import json
+import os
+import logging
+
+logger = logging.getLogger(__name__)
+
+SETTINGS_PATH = os.path.join(os.path.dirname(__file__), "..", "settings.json")
+
+DEFAULT_REQUIRED_PPE = ["helmet", "vest"]
+
+# Defaults used when a key is missing from settings.json
+DEFAULT_DETECTION = {
+    "model_path": "models/model5.pt",
+    "confidence": 0.3,
+    "camera_source": 0,
+}
+
+_cache = {"mtime": None, "data": {}}
+
+
+def get_settings() -> dict:
+    """Return settings.json as a dict (cached until the file changes)."""
+    try:
+        mtime = os.path.getmtime(SETTINGS_PATH)
+    except OSError:
+        logger.error("settings.json not found, using defaults.")
+        return {}
+
+    if mtime != _cache["mtime"]:
+        try:
+            with open(SETTINGS_PATH, encoding="utf-8") as f:
+                _cache["data"] = json.load(f)
+            _cache["mtime"] = mtime
+        except json.JSONDecodeError:
+            logger.error("settings.json is malformed, keeping previous settings.")
+
+    return _cache["data"]
+
+
+def load_active_profile() -> dict:
+    """Active PPE profile: {"active_profile", "profile_name", "required_ppe"}."""
+    profiles = get_settings().get("PPE_PROFILES", {})
+    active = profiles.get("active_profile", "default")
+    profile = profiles.get("profiles", {}).get(active)
+
+    if not profile or not profile.get("required_ppe"):
+        logger.warning(f"PPE profile '{active}' missing or empty, falling back to default.")
+        return {"active_profile": "default", "profile_name": "Default",
+                "required_ppe": list(DEFAULT_REQUIRED_PPE)}
+
+    return {
+        "active_profile": active,
+        "profile_name": profile.get("name", active),
+        "required_ppe": profile["required_ppe"],
+    }
+
+
+def load_required_ppe() -> list:
+    return load_active_profile()["required_ppe"]
+
+
+def get_detection_settings() -> dict:
+    """Model path, confidence threshold and camera source."""
+    return {**DEFAULT_DETECTION, **get_settings().get("DETECTION", {})}

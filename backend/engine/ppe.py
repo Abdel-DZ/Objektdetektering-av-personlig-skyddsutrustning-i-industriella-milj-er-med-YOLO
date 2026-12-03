@@ -5,50 +5,12 @@
 # Evaluates PPE compliance exactly as defined in the notebook.
 # ------------------------------------------------------------
 
-import json
-import os
 import logging
 
+# Cached settings loader (re-exported so existing imports keep working)
+from .settings import load_required_ppe, load_active_profile  # noqa: F401
+
 logger = logging.getLogger(__name__)
-
-# ------------------------------------------------------------
-# LOAD ACTIVE PPE PROFILE FROM SETTINGS
-# Falls back to default required PPE if settings unavailable
-# ------------------------------------------------------------
-
-def load_required_ppe() -> list:
-    try:
-        settings_path = os.path.join(os.path.dirname(__file__), "..", "settings.json")
-        with open(settings_path) as f:
-            settings = json.load(f)
-
-        profiles = settings.get("PPE_PROFILES", {})
-        active = profiles.get("active_profile", "default")
-        profile = profiles.get("profiles", {}).get(active)
-
-        if not profile:
-            logger.warning(f"PPE profile '{active}' not found, falling back to default.")
-            return ["helmet", "vest"]
-
-        required = profile.get("required_ppe", [])
-
-        if not required:
-            logger.warning("PPE profile has empty required_ppe, falling back to default.")
-            return ["helmet", "vest"]
-
-        return required
-
-    except FileNotFoundError:
-        logger.error("settings.json not found, falling back to default PPE profile.")
-        return ["helmet", "vest"]
-
-    except json.JSONDecodeError:
-        logger.error("settings.json is malformed, falling back to default PPE profile.")
-        return ["helmet", "vest"]
-
-    except Exception as e:
-        logger.error(f"Unexpected error loading PPE profile: {e}, falling back to default.")
-        return ["helmet", "vest"]
 
 
 # Check PPE for a single person
