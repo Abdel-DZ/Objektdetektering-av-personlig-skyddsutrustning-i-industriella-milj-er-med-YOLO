@@ -7,3 +7,6 @@ node_modules/
 # Local databases and test caches
 *.db
 .pytest_cache/
+
+# Annotated evaluation videos (large, regenerate with scripts/eval_model5.py)
+results/eval_model5/*.mp4
