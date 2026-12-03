@@ -77,13 +77,32 @@ The core intelligence layer:
 ---
 
 ## How to Run
+
+Backend (from `backend/`):
 ```bash
-pip install -r requirements.txt
-python main.py
-
-```backend
+pip install -r requirements-ml.txt      # API + YOLO/OpenCV
+cp .env.example .env                    # then set SECRET_KEY (and DATABASE_URL)
+python create_user.py you@example.com "Your Name" admin
 uvicorn main:app --reload
+```
 
-```frontend
+Frontend (from `frontend/`):
+```bash
 npm install
 npm run dev
+```
+
+Tests (from `backend/`, no camera or GPU needed):
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+Docker (from `backend/`):
+```bash
+docker build -t safetyvision-backend .
+docker run -p 8000:8000 --env-file .env safetyvision-backend
+```
+
+Detection, alert and distance thresholds are configured in
+`backend/settings.json` (DETECTION, ALERTS, DISTANCES, PPE_PROFILES).

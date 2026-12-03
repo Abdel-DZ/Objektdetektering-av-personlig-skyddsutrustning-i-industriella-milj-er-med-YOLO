@@ -1,0 +1,5 @@
+# Computer vision (live camera / video analysis). Installs PyTorch.
+-r requirements.txt
+ultralytics>=8.3
+opencv-python>=4.9
+deep-sort-realtime>=1.3
