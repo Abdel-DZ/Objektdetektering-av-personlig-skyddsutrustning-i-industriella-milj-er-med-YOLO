@@ -14,7 +14,7 @@ from infrastructure.persistence.db import get_db
 from infrastructure.repositories.user_repository_impl import UserRepositoryImpl
 
 # JWT settings
-SECRET_KEY = "CHANGE_THIS_SECRET"
+from core.config import SECRET_KEY
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60
 

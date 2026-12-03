@@ -105,6 +105,21 @@ def extract_objects_from_yolo(results, model, id_map=None):
 # Computes pairwise relations between detected objects.
 # Used by rules, PPE checks and risk-zone evaluation.
 
+PPE_CLASSES = {"helmet", "vest", "gloves", "goggles", "mask", "safety_shoes", "ear_protection"}
+
+# Margin around a person's box (fraction of width/height) that still counts as "worn"
+PPE_BOX_MARGIN = 0.15
+
+
+def ppe_belongs_to_person(person, item, margin=PPE_BOX_MARGIN):
+    """True if the PPE item's center lies inside the person's (slightly expanded) box."""
+    x1, y1, x2, y2 = person["bbox"]
+    mx = (x2 - x1) * margin
+    my = (y2 - y1) * margin
+    cx, cy = item["center"]
+    return (x1 - mx) <= cx <= (x2 + mx) and (y1 - my) <= cy <= (y2 + my)
+
+
 def match_objects(objects):
     relations = []
 
@@ -113,6 +128,15 @@ def match_objects(objects):
         for j, obj2 in enumerate(objects):
             if i == j:
                 continue
+
+            # Person <-> PPE: only relate if the item is on that person,
+            # otherwise one helmet in the frame counts for everyone
+            if obj1["class"] == "person" and obj2["class"] in PPE_CLASSES:
+                if not ppe_belongs_to_person(obj1, obj2):
+                    continue
+            elif obj2["class"] == "person" and obj1["class"] in PPE_CLASSES:
+                if not ppe_belongs_to_person(obj2, obj1):
+                    continue
 
             # Compute Euclidean distance between centers
             dist = float(np.linalg.norm(obj1["center"] - obj2["center"]))

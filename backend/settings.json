@@ -1,9 +1,4 @@
 {
-    "SECRET_KEY": "CHANGE_THIS_SECRET_KEY",
-    "DATABASE_URL": "postgresql://postgres:BonjourPalestro!2025!@localhost:5432/safetyvision",
-    "CORS_ALLOWED_ORIGINS": [
-        "*"
-    ],
     "VIDEO_ENGINE_PATH": "engine/",
     "LOG_LEVEL": "INFO",
     "FEATURE_FLAGS": {

@@ -19,6 +19,16 @@ if config.config_file_name is not None:
 # from myapp import mymodel
 # target_metadata = mymodel.Base.metadata
 
+import os
+import sys
+
+# backend modules use imports like "core.config", so put backend/ on the path
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
+
+# Take the database URL from DATABASE_URL (backend/.env), not alembic.ini
+from core.config import DATABASE_URL
+config.set_main_option("sqlalchemy.url", DATABASE_URL.replace("%", "%%"))
+
 from backend.infrastructure.persistence.db import Base
 from backend.domain.entities.alerts import Alert
 from backend.domain.entities.engine_session import EngineSession

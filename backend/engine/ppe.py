@@ -58,13 +58,17 @@ def check_ppe_for_person(person_id, relations, required_ppe):
     found_items = set()
 
     for rel in relations:
-        if rel["obj1"] == person_id or rel["obj2"] == person_id:
+        # Match on id AND class, so a helmet whose tracking id happens to
+        # equal the person's id is not mistaken for the person
+        if rel["obj1"] == person_id and rel["class1"] == "person":
+            other_class = rel["class2"]
+        elif rel["obj2"] == person_id and rel["class2"] == "person":
+            other_class = rel["class1"]
+        else:
+            continue
 
-            # Identify the other object's class
-            other_class = rel["class1"] if rel["obj2"] == person_id else rel["class2"]
-
-            if other_class in required_ppe:
-                found_items.add(other_class)
+        if other_class in required_ppe:
+            found_items.add(other_class)
 
     missing_items = [item for item in required_ppe if item not in found_items]
     return missing_items

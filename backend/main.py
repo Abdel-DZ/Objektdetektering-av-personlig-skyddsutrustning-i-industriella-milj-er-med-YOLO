@@ -14,6 +14,9 @@ from fastapi.middleware.cors import CORSMiddleware
 with open("settings.json") as f:
     settings = json.load(f)
 
+# Secrets and CORS come from environment / backend/.env
+from core.config import CORS_ALLOWED_ORIGINS
+
 # Import API routers
 from api.auth_api import router as auth_router
 from api.users_api import router as users_router
@@ -48,7 +51,7 @@ app = FastAPI(
 # CORS configuration
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings["CORS_ALLOWED_ORIGINS"],
+    allow_origins=CORS_ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

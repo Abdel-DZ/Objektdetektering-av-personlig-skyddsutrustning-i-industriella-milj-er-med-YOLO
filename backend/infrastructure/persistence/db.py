@@ -8,13 +8,12 @@
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 
-# Database connection string
-DATABASE_URL = "sqlite:///./app.db"
+from core.config import DATABASE_URL
 
-# Create SQLAlchemy engine
+# Create SQLAlchemy engine (check_same_thread is SQLite-only)
 engine = create_engine(
     DATABASE_URL,
-    connect_args={"check_same_thread": False},
+    connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {},
 )
 
 # Session factory
