@@ -48,5 +48,10 @@
         "model_path": "models/model5.pt",
         "confidence": 0.3,
         "camera_source": 0
+    },
+    "ALERTS": {
+        "min_frames": 5,
+        "critical_min_frames": 2,
+        "grace_frames": 3
     }
 }

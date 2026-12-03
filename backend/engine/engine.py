@@ -23,7 +23,8 @@ from .objects import match_objects
 from .frame_state import build_frame_state
 from .alerts import evaluate_all_alerts
 from .ppe import check_ppe_for_person
-from .settings import load_active_profile, get_detection_settings
+from .settings import load_active_profile, get_detection_settings, get_alert_settings
+from .temporal import AlertDebouncer
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +64,16 @@ def get_stats_repo():
 # ------------------------------------------------------------
 _frontend_alert_timestamps: Dict[str, float] = {}
 FRONTEND_COOLDOWN_SECONDS = 30
+
+# Temporal filter for the live stream (created on first use from settings)
+_debouncer = None
+
+
+def get_debouncer() -> AlertDebouncer:
+    global _debouncer
+    if _debouncer is None:
+        _debouncer = AlertDebouncer(**get_alert_settings())
+    return _debouncer
 
 
 def run_safety_engine(detections, model, static_zones=None, id_map=None, frame_id=0):
@@ -194,6 +205,13 @@ def get_live_frame():
         alerts = evaluate_all_alerts(frame_state)
 
     # ------------------------------------------------------------
+    # TEMPORAL FILTER — only alerts seen in N consecutive frames count,
+    # so one bad detection doesn't trigger or clear an incident
+    # ------------------------------------------------------------
+    debouncer = get_debouncer()
+    alerts, active_keys = debouncer.update(alerts)
+
+    # ------------------------------------------------------------
     # LOAD ACTIVE PROFILE — used for PPE status table
     # ------------------------------------------------------------
     active_profile = load_active_profile()
@@ -209,6 +227,8 @@ def get_live_frame():
 
         missing = check_ppe_for_person(obj["id"], relations, required_ppe)
         ppe_status = {item: (item not in missing) for item in required_ppe}
+        # Person counts as non-compliant only once the violation is confirmed
+        ppe_violation_confirmed = debouncer.is_active(f"{obj['id']}:ppe_missing")
 
         persons.append({
             "id": obj["id"],
@@ -217,7 +237,7 @@ def get_live_frame():
             "w": float(obj["w"]),
             "h": float(obj["h"]),
             "label": str(obj["label"]),
-            "ppe": len(missing) == 0,
+            "ppe": not ppe_violation_confirmed,
             "ppe_status": ppe_status,
             "missing_ppe": missing,
         })
@@ -296,7 +316,8 @@ def get_live_frame():
         # Clean up old resolved incidents
         from application.services.incident_service import _active_incidents
         for key in list(_active_incidents.keys()):
-            if key not in person_ids_with_violations:
+            # Resolve only after the violation has been gone longer than the grace period
+            if key not in active_keys:
                 pid, atype = key.split(":", 1)
                 service.resolve_incident(pid, atype)
                 _frontend_alert_timestamps.pop(f"{pid}:{atype}", None)

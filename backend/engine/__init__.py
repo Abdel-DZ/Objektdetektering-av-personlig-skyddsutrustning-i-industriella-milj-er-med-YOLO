@@ -11,4 +11,5 @@ from .rules import evaluate_frame_rules
 from .ppe import evaluate_ppe
 from .risk_zones import evaluate_risk_zones
 from .alerts import evaluate_all_alerts
-from .engine import run_safety_engine
+# run_safety_engine lives in engine.engine (imported there directly);
+# not imported here so the light modules work without OpenCV/YOLO installed.

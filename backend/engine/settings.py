@@ -24,6 +24,12 @@ DEFAULT_DETECTION = {
     "camera_source": 0,
 }
 
+DEFAULT_ALERTS = {
+    "min_frames": 5,           # frames in a row before a warning/danger alert
+    "critical_min_frames": 2,  # faster for critical (machine danger zone)
+    "grace_frames": 3,         # frames an alert may disappear before it is cleared
+}
+
 _cache = {"mtime": None, "data": {}}
 
 
@@ -71,3 +77,8 @@ def load_required_ppe() -> list:
 def get_detection_settings() -> dict:
     """Model path, confidence threshold and camera source."""
     return {**DEFAULT_DETECTION, **get_settings().get("DETECTION", {})}
+
+
+def get_alert_settings() -> dict:
+    """Temporal filter settings for alerts."""
+    return {**DEFAULT_ALERTS, **get_settings().get("ALERTS", {})}
