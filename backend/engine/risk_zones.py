@@ -5,6 +5,10 @@
 # Implements static and dynamic risk zones exactly as in notebook.
 # ------------------------------------------------------------
 
+from .geometry import person_machine_distance_m
+from .settings import get_distance_settings
+
+
 # Check if a point is inside a polygon
 # Uses ray-casting algorithm
 
@@ -53,9 +57,10 @@ def check_static_risk_zones(frame_state, risk_zones):
 
 
 # Check dynamic machine danger zones
-# Expands machine bounding boxes
+# CRITICAL when a person is within machine_critical_m (meters) of a machine
 
-def check_dynamic_machine_zones(frame_state, machine_buffer=180):
+def check_dynamic_machine_zones(frame_state, distances=None):
+    distances = distances or get_distance_settings()
     alerts = []
     objects = frame_state["objects"]
 
@@ -63,23 +68,16 @@ def check_dynamic_machine_zones(frame_state, machine_buffer=180):
     machines = [o for o in objects if o["class"] == "machine"]
 
     for machine in machines:
-        x1, y1, x2, y2 = machine["bbox"]
-
-        danger_zone = [
-            (x1 - machine_buffer, y1 - machine_buffer),
-            (x2 + machine_buffer, y1 - machine_buffer),
-            (x2 + machine_buffer, y2 + machine_buffer),
-            (x1 - machine_buffer, y2 + machine_buffer)
-        ]
-
         for person in persons:
-            if point_in_polygon(person["center"], danger_zone):
+            d = person_machine_distance_m(person, machine, distances)
+            if d <= distances["machine_critical_m"]:
                 alerts.append({
                     "type": "machine_risk_zone",
                     "severity": "critical",
-                    "description": "Person inside a machine danger zone.",
+                    "description": f"Person inside machine danger zone ({d:.1f} m).",
                     "person_id": person["id"],
-                    "machine_id": machine["id"]
+                    "machine_id": machine["id"],
+                    "distance": round(d, 2),
                 })
 
     return alerts

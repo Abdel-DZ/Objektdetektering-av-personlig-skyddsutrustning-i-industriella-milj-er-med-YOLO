@@ -53,5 +53,11 @@
         "min_frames": 5,
         "critical_min_frames": 2,
         "grace_frames": 3
+    },
+    "DISTANCES": {
+        "person_height_m": 1.7,
+        "pixels_per_meter": null,
+        "machine_critical_m": 2.0,
+        "machine_danger_m": 5.0
     }
 }

@@ -2,31 +2,39 @@
 
 # ------------------------------------------------------------
 # RULES MODULE
-# Implements safety rules exactly as defined in the notebook.
+# Person-near-machine rule, measured in meters (see geometry.py).
 # ------------------------------------------------------------
 
+from .geometry import person_machine_distance_m
+from .settings import get_distance_settings
 
-def check_person_near_machine(frame_state, distance_threshold=150):
+
+def check_person_near_machine(frame_state, distances=None):
+    """
+    DANGER when a person is within machine_danger_m of a machine but
+    farther than machine_critical_m (closer than that is reported as
+    CRITICAL by risk_zones.check_dynamic_machine_zones).
+    """
+    distances = distances or get_distance_settings()
+    objects = frame_state["objects"]
+    persons = [o for o in objects if o["class"] == "person"]
+    machines = [o for o in objects if o["class"] == "machine"]
+
     alerts = []
-    relations = frame_state["relations"]
-
-    for rel in relations:
-        class1 = rel["class1"]
-        class2 = rel["class2"]
-
-        if (class1 == "person" and class2 == "machine") or \
-           (class1 == "machine" and class2 == "person"):
-
-            if rel["distance"] <= distance_threshold:
+    for person in persons:
+        for machine in machines:
+            d = person_machine_distance_m(person, machine, distances)
+            if distances["machine_critical_m"] < d <= distances["machine_danger_m"]:
                 alerts.append({
                     "type": "person_near_machine",
                     "severity": "danger",
-                    "description": f"Person {rel['obj1']} detected too close to a machine.",
-                    "obj1": rel["obj1"],
-                    "obj2": rel["obj2"],
-                    "distance": rel["distance"]
+                    "description": f"Person {person['id']} is {d:.1f} m from a machine.",
+                    "person_id": person["id"],
+                    "obj1": person["id"],
+                    "obj2": machine["id"],
+                    "machine_id": machine["id"],
+                    "distance": round(d, 2),
                 })
-
     return alerts
 
 

@@ -30,6 +30,13 @@ DEFAULT_ALERTS = {
     "grace_frames": 3,         # frames an alert may disappear before it is cleared
 }
 
+DEFAULT_DISTANCES = {
+    "person_height_m": 1.7,     # used to convert pixels to meters per person
+    "pixels_per_meter": None,   # set for a calibrated fixed camera to override
+    "machine_critical_m": 2.0,  # person this close to a machine -> critical
+    "machine_danger_m": 5.0,    # person this close to a machine -> danger
+}
+
 _cache = {"mtime": None, "data": {}}
 
 
@@ -82,3 +89,8 @@ def get_detection_settings() -> dict:
 def get_alert_settings() -> dict:
     """Temporal filter settings for alerts."""
     return {**DEFAULT_ALERTS, **get_settings().get("ALERTS", {})}
+
+
+def get_distance_settings() -> dict:
+    """Distance thresholds (meters) for person/machine rules."""
+    return {**DEFAULT_DISTANCES, **get_settings().get("DISTANCES", {})}
