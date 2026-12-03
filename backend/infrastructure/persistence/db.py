@@ -5,7 +5,7 @@
 # Creates engine, session factory and Base class.
 # ------------------------------------------------------------
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker, declarative_base
 
 from core.config import DATABASE_URL
@@ -30,3 +30,16 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+# Add columns introduced after the first release to existing databases
+# (create_all only creates missing tables, never missing columns)
+def ensure_schema():
+    insp = inspect(engine)
+    if "users" in insp.get_table_names():
+        cols = {c["name"] for c in insp.get_columns("users")}
+        if "role" not in cols:
+            with engine.begin() as conn:
+                conn.execute(text(
+                    "ALTER TABLE users ADD COLUMN role VARCHAR NOT NULL DEFAULT 'operator'"
+                ))

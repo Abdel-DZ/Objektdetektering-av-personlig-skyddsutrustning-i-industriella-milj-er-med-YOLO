@@ -34,12 +34,14 @@ from api.incident_api import router as incident_router
 # DATABASE INITIALIZATION
 # Import all models so Base knows about them, then create tables
 # ------------------------------------------------------------
-from infrastructure.persistence.db import Base, engine
+from infrastructure.persistence.db import Base, engine, ensure_schema
+from domain.entities.users import User
 from domain.entities.alerts import Alert
 from domain.entities.events import Event
 from domain.entities.incident import Incident
 
 Base.metadata.create_all(bind=engine)
+ensure_schema()
 
 # Root FastAPI application
 app = FastAPI(

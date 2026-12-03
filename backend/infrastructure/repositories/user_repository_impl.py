@@ -30,10 +30,13 @@ class UserRepositoryImpl(IUserRepository):
 
     # Create a new user record
     def create_user(self, data: CreateUserDTO):
+        from core.security import hash_password  # local import avoids circular import
+
         user = User(
             email=data.email,
-            password=data.password,
+            password=hash_password(data.password),
             full_name=data.full_name,
+            role=data.role,
         )
         self.db.add(user)
         self.db.commit()
@@ -42,11 +45,17 @@ class UserRepositoryImpl(IUserRepository):
 
     # Update an existing user record
     def update_user(self, user_id: int, data: UpdateUserDTO):
+        from core.security import hash_password  # local import avoids circular import
+
         user = self.get_user(user_id)
+        if not user:
+            return None
         if data.full_name:
             user.full_name = data.full_name
         if data.password:
-            user.password = data.password
+            user.password = hash_password(data.password)
+        if data.role:
+            user.role = data.role
         self.db.commit()
         self.db.refresh(user)
         return user

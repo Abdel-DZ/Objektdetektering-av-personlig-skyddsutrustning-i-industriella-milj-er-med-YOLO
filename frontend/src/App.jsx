@@ -11,10 +11,25 @@ import { LoginPage } from "./pages/Login";
 import { LiveViewPage } from "./pages/LiveView";
 import { DashboardPage } from "./pages/Dashboard";
 import { LogsPage } from "./pages/Logs";
+import { getMe } from "../api/auth";
 
 export default function App() {
   const [auth, setAuth] = useState(null);
+  const [checkingSession, setCheckingSession] = useState(true);
   const [currentPage, setCurrentPage] = useState("live");
+
+  // Restore a saved session on page reload (token is validated by backend)
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    if (!token) {
+      setCheckingSession(false);
+      return;
+    }
+    getMe(token)
+      .then((user) => setAuth({ token, user }))
+      .catch(() => localStorage.removeItem("token"))
+      .finally(() => setCheckingSession(false));
+  }, []);
 
   // Handle login — store token and user info
   function handleLogin({ token, user }) {
@@ -24,6 +39,7 @@ export default function App() {
 
   // Handle logout — clear auth state
   function handleLogout() {
+    localStorage.removeItem("token");
     setAuth(null);
   }
 
@@ -36,6 +52,7 @@ export default function App() {
     document.head.appendChild(link);
   }, []);
 
+  if (checkingSession) return null;
   if (!auth) return <LoginPage onLogin={handleLogin} />;
 
   // Page labels for nav
@@ -47,7 +64,7 @@ export default function App() {
     operator: ["live", "logs"],
     manager: ["live", "dashboard", "logs"],
   };
-  const accessiblePages = ROLE_ACCESS[auth.user.role.toLowerCase()] || ["live"];
+  const accessiblePages = ROLE_ACCESS[(auth.user.role || "").toLowerCase()] || ["live"];
 
   return (
     <div style={S.app}>
@@ -105,7 +122,7 @@ export default function App() {
             fontSize: 12,
           }}
         >
-          <span style={{ color: "#4B5563" }}>{auth.user.username}</span>
+          <span style={{ color: "#4B5563" }}>{auth.user.full_name || auth.user.email}</span>
           <span
             style={{
               ...S.tag("info"),
@@ -131,7 +148,9 @@ export default function App() {
       </nav>
 
       {/* Page router */}
-      {currentPage === "live" && <LiveViewPage />}
+      {currentPage === "live" && (
+        <LiveViewPage token={auth.token} onUnauthorized={handleLogout} />
+      )}
       {currentPage === "dashboard" && <DashboardPage />}
       {currentPage === "logs" && <LogsPage />}
     </div>

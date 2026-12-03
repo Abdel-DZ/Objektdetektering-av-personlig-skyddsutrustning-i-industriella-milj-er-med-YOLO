@@ -10,12 +10,12 @@ const API_URL = "http://localhost:8000";
 // ------------------------------------------------------------
 // Login user and receive JWT token
 // ------------------------------------------------------------
-export async function login(username, password) {
+export async function login(email, password) {
   // Sends login credentials to backend and receives JWT token
   const res = await fetch(`${API_URL}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username, password })
+    body: JSON.stringify({ email, password })
   });
 
   if (!res.ok) throw new Error("Login failed");

@@ -5,11 +5,16 @@
 # Handles video upload, processing sessions and analysis results.
 # ------------------------------------------------------------
 
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi import APIRouter, UploadFile, File, HTTPException, Depends
 from application.services.engine_service import EngineService
 from dto.engine_dto import EngineSessionDTO
+from core.security import get_current_user
 
-router = APIRouter(prefix="/engine", tags=["Engine"])
+router = APIRouter(
+    prefix="/engine",
+    tags=["Engine"],
+    dependencies=[Depends(get_current_user)],  # every endpoint requires login
+)
 
 
 # Upload video for processing

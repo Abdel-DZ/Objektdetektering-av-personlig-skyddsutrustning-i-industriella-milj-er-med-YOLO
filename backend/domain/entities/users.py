@@ -23,3 +23,6 @@ class User(Base):
 
     # Full name of the user
     full_name = Column(String)
+
+    # Role: admin / manager / operator (controls page and API access)
+    role = Column(String, nullable=False, default="operator", server_default="operator")

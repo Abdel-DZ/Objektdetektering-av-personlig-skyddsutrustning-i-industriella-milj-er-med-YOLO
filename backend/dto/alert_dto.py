@@ -21,4 +21,4 @@ class AlertDTO(BaseModel):
     level: str
 
     class Config:
-        orm_mode = True
+        from_attributes = True

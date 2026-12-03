@@ -6,11 +6,16 @@
 // Receives real data from backend (no mock logic in frontend).
 // ------------------------------------------------------------
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { S } from "../components/Styles";
 import { CameraFeed, AlertList, LiveStats } from "../components/liveview";
 
-export function LiveViewPage() {
+export function LiveViewPage({ token, onUnauthorized }) {
+  // Keep latest logout callback in a ref so the WebSocket isn't reopened
+  // every time the parent re-renders with a new function instance
+  const onUnauthorizedRef = useRef(onUnauthorized);
+  onUnauthorizedRef.current = onUnauthorized;
+
   const [frame, setFrame] = useState(null);
   const [frameNum, setFrameNum] = useState(0);
   const [fps, setFps] = useState(0);
@@ -19,7 +24,10 @@ export function LiveViewPage() {
   const [ppeProfile, setPpeProfile] = useState(null);
 
   useEffect(() => {
-    const ws = new WebSocket("ws://127.0.0.1:8000/realtime/ws");
+    // Browsers can't send headers on a WebSocket, so the JWT goes in the URL
+    const ws = new WebSocket(
+      `ws://127.0.0.1:8000/realtime/ws?token=${encodeURIComponent(token)}`,
+    );
 
     ws.onopen = () => {
       console.log("WebSocket OPEN");
@@ -47,8 +55,10 @@ export function LiveViewPage() {
       console.error("WebSocket ERROR:", err);
     };
 
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       console.log("WebSocket CLOSED");
+      // 1008 = backend rejected the token (expired or invalid)
+      if (event.code === 1008) onUnauthorizedRef.current?.();
     };
 
     return () => {
@@ -56,7 +66,7 @@ export function LiveViewPage() {
         ws.close();
       } catch (_) {}
     };
-  }, []);
+  }, [token]);
 
   // ------------------------------------------------------------
   // HANDLE PROFILE CHANGE FROM DROPDOWN
@@ -64,15 +74,21 @@ export function LiveViewPage() {
   // ------------------------------------------------------------
   const handleProfileChange = useCallback(async (profileKey) => {
     try {
-      await fetch("http://127.0.0.1:8000/realtime/ppe-profile", {
+      const res = await fetch("http://127.0.0.1:8000/realtime/ppe-profile", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({ profile: profileKey }),
       });
+      if (res.status === 401) onUnauthorizedRef.current?.();
+      else if (res.status === 403)
+        console.warn("Only admin/manager can change the PPE profile");
     } catch (err) {
       console.error("Failed to update PPE profile:", err);
     }
-  }, []);
+  }, [token]);
 
   const ppeErrors = persons.filter((p) => !p.ppe).length;
   const requiredPpe = ppeProfile?.required_ppe || [];

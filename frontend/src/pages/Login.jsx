@@ -2,11 +2,11 @@
 
 // ------------------------------------------------------------
 // LOGIN PAGE
-// Handles authentication with mock users and token generation.
+// Logs in against the backend (/auth/login) and loads the user (/auth/me).
 // ------------------------------------------------------------
 
 import React, { useState } from "react";
-import { MOCK_USERS } from "../data/mockUsers";
+import { login, getMe } from "../../api/auth";
 import { S } from "../components/Styles";
 
 export function LoginPage({ onLogin }) {
@@ -15,28 +15,24 @@ export function LoginPage({ onLogin }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  // Validate credentials against mock users and generate token
-  function handleSubmit() {
+  // Send credentials to backend, store JWT and fetch user info
+  async function handleSubmit() {
+    if (!username || !password) {
+      setError("Fyll i e-post och lösenord");
+      return;
+    }
     setLoading(true);
     setError("");
-    setTimeout(() => {
-      const user = MOCK_USERS.find(
-        (u) => u.username === username && u.password === password,
-      );
-      if (user) {
-        const token = btoa(
-          JSON.stringify({
-            username: user.username,
-            role: user.role,
-            exp: Date.now() + 3600000,
-          }),
-        );
-        onLogin({ token, user });
-      } else {
-        setError("Ogiltiga inloggningsuppgifter");
-      }
+    try {
+      const { access_token } = await login(username.trim(), password);
+      const user = await getMe(access_token);
+      localStorage.setItem("token", access_token);
+      onLogin({ token: access_token, user });
+    } catch (err) {
+      setError("Ogiltiga inloggningsuppgifter");
+    } finally {
       setLoading(false);
-    }, 600);
+    }
   }
 
   return (
@@ -143,7 +139,7 @@ export function LoginPage({ onLogin }) {
                 marginBottom: 6,
               }}
             >
-              Användarnamn
+              E-post
             </label>
             <input
               style={S.input}
@@ -151,7 +147,8 @@ export function LoginPage({ onLogin }) {
               onChange={(e) => setUsername(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
               autoFocus
-              placeholder="username"
+              type="email"
+              placeholder="namn@foretag.se"
             />
           </div>
 
@@ -211,51 +208,6 @@ export function LoginPage({ onLogin }) {
             {loading ? "AUTENTISERAR..." : "LOGGA IN"}
           </button>
 
-          {/* Test credentials — role badge color matches PPE tags blue */}
-          <div
-            style={{
-              marginTop: 24,
-              borderTop: "1px solid #2A2E36",
-              paddingTop: 16,
-            }}
-          >
-            <div
-              style={{
-                fontSize: 10,
-                color: "#374151",
-                letterSpacing: 1,
-                marginBottom: 8,
-              }}
-            >
-              TESTINLOGGNINGAR
-            </div>
-            {MOCK_USERS.map((u) => (
-              <div
-                key={u.username}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  fontSize: 11,
-                  color: "#4B5563",
-                  marginBottom: 4,
-                }}
-              >
-                <span style={{ color: "#6B7280" }}>
-                  {u.username} / {u.password}
-                </span>
-                <span
-                  style={{
-                    ...S.tag("info"),
-                    color: "#3B82F6",
-                    background: "rgba(59,130,246,0.12)",
-                    border: "1px solid rgba(59,130,246,0.27)",
-                  }}
-                >
-                  {u.role}
-                </span>
-              </div>
-            ))}
-          </div>
         </div>
       </div>
     </div>

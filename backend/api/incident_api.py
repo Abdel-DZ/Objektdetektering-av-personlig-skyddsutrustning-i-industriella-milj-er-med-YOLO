@@ -5,12 +5,17 @@
 # Provides REST API for incident data access and management.
 # ------------------------------------------------------------
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from datetime import datetime
 from application.services.incident_service import IncidentService
+from core.security import get_current_user
 
-router = APIRouter(prefix="/incidents", tags=["Incidents"])
+router = APIRouter(
+    prefix="/incidents",
+    tags=["Incidents"],
+    dependencies=[Depends(get_current_user)],  # every endpoint requires login
+)
 
 
 # Get all incidents

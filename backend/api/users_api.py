@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Depends
 
 # Import Services
 from application.services.users_service import UsersService
-from core.security import get_current_user
+from core.security import get_current_user, require_role
 from dto.user_dto import CreateUserDTO, UpdateUserDTO, UserDTO
 
 # Create API router instance for user endpoints
@@ -41,7 +41,7 @@ def read_user(user_id: int, current_user=Depends(get_current_user)):
 # Create new user
 # Creates a new user in the system.
 @router.post("/", response_model=UserDTO)
-def create_user(data: CreateUserDTO, current_user=Depends(get_current_user)):
+def create_user(data: CreateUserDTO, current_user=Depends(require_role("admin"))):
     service = UsersService()
     return service.create_user(data)
 
@@ -49,7 +49,7 @@ def create_user(data: CreateUserDTO, current_user=Depends(get_current_user)):
 # Update user
 # Updates an existing user.
 @router.put("/{user_id}", response_model=UserDTO)
-def update_user(user_id: int, data: UpdateUserDTO, current_user=Depends(get_current_user)):
+def update_user(user_id: int, data: UpdateUserDTO, current_user=Depends(require_role("admin"))):
     service = UsersService()
     return service.update_user(user_id, data)
 
@@ -57,6 +57,6 @@ def update_user(user_id: int, data: UpdateUserDTO, current_user=Depends(get_curr
 # Delete user
 # Removes a user from the system.
 @router.delete("/{user_id}")
-def delete_user(user_id: int, current_user=Depends(get_current_user)):
+def delete_user(user_id: int, current_user=Depends(require_role("admin"))):
     service = UsersService()
     return service.delete_user(user_id)

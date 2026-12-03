@@ -6,10 +6,12 @@
 # ------------------------------------------------------------
 
 import asyncio
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from application.services.liveview_service import LiveViewService
+from core.security import get_user_from_token, require_role
+from infrastructure.persistence.db import SessionLocal
 import json
 import os
 
@@ -31,7 +33,21 @@ async def liveview_ws(websocket: WebSocket):
     WebSocket endpoint for real-time camera streaming.
     Accepts connection, streams frames continuously,
     and handles clean disconnect.
+
+    Browsers cannot set headers on a WebSocket, so the JWT is sent as
+    a query parameter: ws://host/realtime/ws?token=<jwt>
     """
+
+    token = websocket.query_params.get("token", "")
+    db = SessionLocal()
+    try:
+        user = get_user_from_token(token, db)
+    finally:
+        db.close()
+
+    if not user:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
 
     service = LiveViewService()
     await service.connect(websocket)
@@ -62,7 +78,10 @@ async def liveview_ws(websocket: WebSocket):
 # Updates active PPE profile in settings.json
 # ------------------------------------------------------------
 @router.post("/ppe-profile")
-async def switch_ppe_profile(request: PPEProfileRequest):
+async def switch_ppe_profile(
+    request: PPEProfileRequest,
+    current_user=Depends(require_role("admin", "manager")),
+):
     try:
         settings_path = os.path.join(
             os.path.dirname(__file__), "..", "settings.json"

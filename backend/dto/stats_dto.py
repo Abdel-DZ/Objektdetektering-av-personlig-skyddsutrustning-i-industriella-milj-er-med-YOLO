@@ -17,4 +17,4 @@ class StatsDTO(BaseModel):
     warnings: int
 
     class Config:
-        orm_mode = True
+        from_attributes = True
