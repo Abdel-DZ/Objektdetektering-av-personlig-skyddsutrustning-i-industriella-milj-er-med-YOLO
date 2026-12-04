@@ -22,6 +22,10 @@ DEFAULT_DETECTION = {
     "model_path": "models/model5.pt",
     "confidence": 0.3,
     "camera_source": 0,
+    "device": None,  # None = automatic, "cpu", "0" = first GPU
+    # Sliced inference for small / far-away objects (realtime/sahi.py).
+    # ~5x slower: only for a GPU / Jetson. Uses its own confidence.
+    "sahi": {"enabled": False, "grid": 2, "overlap": 0.2, "confidence": 0.4},
 }
 
 DEFAULT_ALERTS = {
@@ -83,7 +87,9 @@ def load_required_ppe() -> list:
 
 def get_detection_settings() -> dict:
     """Model path, confidence threshold and camera source."""
-    return {**DEFAULT_DETECTION, **get_settings().get("DETECTION", {})}
+    det = {**DEFAULT_DETECTION, **get_settings().get("DETECTION", {})}
+    det["sahi"] = {**DEFAULT_DETECTION["sahi"], **(det.get("sahi") or {})}
+    return det
 
 
 def get_alert_settings() -> dict:

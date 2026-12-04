@@ -47,7 +47,13 @@
     "DETECTION": {
         "model_path": "models/model5.pt",
         "confidence": 0.3,
-        "camera_source": 0
+        "camera_source": 0,
+        "sahi": {
+            "enabled": false,
+            "grid": 2,
+            "overlap": 0.2,
+            "confidence": 0.4
+        }
     },
     "ALERTS": {
         "min_frames": 5,

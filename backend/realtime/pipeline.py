@@ -10,6 +10,11 @@ from ultralytics import YOLO
 from deep_sort_realtime.deepsort_tracker import DeepSort
 
 from engine.settings import get_detection_settings
+from realtime.sahi import ExtraBox, MergedResult, extra_detections, predict_tiles
+
+# Extra (tile-only) persons get YOLO-style ids above this offset; they are
+# then mapped to stable DeepSORT ids through id_map like any other person.
+EXTRA_ID_OFFSET = 1_000_000
 
 
 # Pipeline class
@@ -18,10 +23,22 @@ from engine.settings import get_detection_settings
 class Pipeline:
     def __init__(self, model_path=None, confidence=None):
         det = get_detection_settings()
-        self.confidence = confidence if confidence is not None else det["confidence"]
+        self.sahi = det["sahi"]
+        self.device = det.get("device")
+        if confidence is not None:
+            self.confidence = confidence
+        elif self.sahi.get("enabled"):
+            # SAHI adds detections, so it runs with a stricter threshold
+            self.confidence = self.sahi.get("confidence", det["confidence"])
+        else:
+            self.confidence = det["confidence"]
 
         # Load YOLO model
-        self.model = YOLO(model_path or det["model_path"])
+        self.model_path = model_path or det["model_path"]
+        self.model = YOLO(self.model_path)
+        # Tiles need their own model instance: calling predict() on the
+        # tracking model would feed tile boxes into its tracker.
+        self.tile_model = YOLO(self.model_path) if self.sahi.get("enabled") else None
 
         # ------------------------------------------------------------
         # DEEPSORT TRACKER — runs in background to stabilize YOLO IDs
@@ -50,7 +67,25 @@ class Pipeline:
         # ------------------------------------------------------------
         # FIX: ENABLE YOLO TRACKING (so box.id is NOT None)
         # ------------------------------------------------------------
-        results = self.model.track(frame, persist=True, verbose=False, conf=self.confidence)
+        results = self.model.track(frame, persist=True, verbose=False, conf=self.confidence,
+                                   device=self.device)
+
+        # ------------------------------------------------------------
+        # SAHI — add objects that only the tiles found (small / far away)
+        # ------------------------------------------------------------
+        extras = []
+        if self.tile_model is not None and results:
+            base = [(int(b.cls[0]), float(b.conf[0]), tuple(b.xyxy[0].tolist()))
+                    for b in results[0].boxes]
+            tile_dets = predict_tiles(self.tile_model, frame, self.confidence,
+                                      grid=int(self.sahi.get("grid", 2)),
+                                      overlap=float(self.sahi.get("overlap", 0.2)),
+                                      device=self.device)
+            extras = [ExtraBox(c, s, xyxy) for c, s, xyxy in extra_detections(base, tile_dets)]
+            for i, b in enumerate(extras):
+                if self.model.names[int(b.cls[0])].lower() == "person":
+                    b.id = [EXTRA_ID_OFFSET + i]  # per-frame id, mapped below
+            results = [MergedResult(results[0], extras, self.model.names)]
 
         # ------------------------------------------------------------
         # FORMAT PERSON DETECTIONS FOR DEEPSORT
@@ -59,6 +94,9 @@ class Pipeline:
         # ------------------------------------------------------------
         detections = []
         yolo_ids = []
+        # Per-frame ids of tile-only persons are re-mapped every frame
+        for k in [k for k in self.id_map if k >= EXTRA_ID_OFFSET]:
+            del self.id_map[k]
         for r in results:
             for box in r.boxes:
                 cls_id = int(box.cls[0])
