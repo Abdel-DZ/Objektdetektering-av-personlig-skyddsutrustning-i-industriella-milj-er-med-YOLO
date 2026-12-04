@@ -93,21 +93,14 @@ export function DashboardPage() {
   const alertsYesterday = yesterday.total_incidents || 0;
   const alertsDiff = alertsToday - alertsYesterday;
 
-  const ppeToday =
-    alertsToday > 0
-      ? Math.round(
-          ((alertsToday - (today.ppe_violations || 0)) / alertsToday) * 100,
-        )
-      : 100;
-  const ppeYesterday =
-    alertsYesterday > 0
-      ? Math.round(
-          ((alertsYesterday - (yesterday.ppe_violations || 0)) /
-            alertsYesterday) *
-            100,
-        )
-      : 100;
-  const ppeDiff = ppeToday - ppeYesterday;
+  // PPE compliance = share of analysed pictures where everyone wore
+  // their PPE (backend safety_pct). null = no camera ran that day.
+  const ppeToday = today.safety_pct ?? null;
+  const ppeYesterday = yesterday.safety_pct ?? null;
+  const ppeDiff =
+    ppeToday != null && ppeYesterday != null
+      ? Math.round((ppeToday - ppeYesterday) * 10) / 10
+      : null;
 
   const avg7 = summary.avg_per_day || 0;
 
@@ -117,10 +110,7 @@ export function DashboardPage() {
   const chartData = days.map((d) => ({
     ...d,
     shortLabel: d.date,
-    ppe_compliance:
-      d.total_incidents > 0
-        ? (d.total_incidents - d.ppe_violations) / d.total_incidents
-        : 1,
+    ppe_compliance: d.safety_pct != null ? d.safety_pct / 100 : null,
   }));
 
   // ------------------------------------------------------------
@@ -215,10 +205,10 @@ export function DashboardPage() {
         style={{
           fontSize: 12,
           marginTop: 2,
-          color: diff >= 0 ? "#22C55E" : "#EF4444",
+          color: diff == null ? "#6B7280" : diff >= 0 ? "#22C55E" : "#EF4444",
         }}
       >
-        {diff >= 0 ? `+${diff}` : diff} från igår
+        {diff == null ? "ingen jämförelse" : `${diff >= 0 ? `+${diff}` : diff} från igår`}
       </div>
     </div>
   );
@@ -292,7 +282,7 @@ export function DashboardPage() {
         />
         <KpiCard
           icon="check_circle"
-          value={`${ppeToday}%`}
+          value={ppeToday != null ? `${ppeToday}%` : "–"}
           diff={ppeDiff}
           label="PPE Compliance Today"
           color="#22C55E"

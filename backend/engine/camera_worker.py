@@ -44,6 +44,7 @@ logger = logging.getLogger(__name__)
 
 FRONTEND_COOLDOWN_SECONDS = 30
 RECONNECT_SECONDS = 3
+OVERVIEW_WINDOW_SECONDS = 2    # overview counts = highest of the last 2 seconds
 
 
 # ------------------------------------------------------------
@@ -232,6 +233,7 @@ class CameraWorker:
         self.frame_counter = 0
         self.last_time = time.time()
         self.latest = None             # last processed picture for the browser
+        self.recent = deque()          # (time, persons, violations) of the last seconds
         self.status = "starting"       # starting | running | error | stopped
         self.error = None
 
@@ -265,13 +267,21 @@ class CameraWorker:
                 with self.lock:
                     self.pipeline.apply_settings(self.det())
 
-    def overview(self):
-        """Small summary + latest picture for the all-cameras view."""
+    def _remember_counts(self, persons, now):
+        self.recent.append((now, len(persons), sum(1 for p in persons if not p.get("ppe"))))
+        while self.recent and now - self.recent[0][0] > OVERVIEW_WINDOW_SECONDS:
+            self.recent.popleft()
+
+    def overview(self, now=None):
+        """Small summary + latest picture for the all-cameras view.
+        The counts are the highest of the last seconds: the model sometimes
+        misses a person in a single picture, which showed as "0 pers."."""
+        now = now or time.time()
         latest = self.latest or {}
-        persons = latest.get("persons") or []
+        recent = [r for r in list(self.recent) if now - r[0] <= OVERVIEW_WINDOW_SECONDS]
         return {**self.info(), "frame": latest.get("frame"),
-                "persons": len(persons),
-                "violations": sum(1 for p in persons if not p.get("ppe"))}
+                "persons": max((r[1] for r in recent), default=0),
+                "violations": max((r[2] for r in recent), default=0)}
 
     def info(self):
         return {"status": self.status, "error": self.error,
@@ -494,6 +504,7 @@ class CameraWorker:
         fps = 1.0 / (now - self.last_time) if now > self.last_time else 0
         self.last_time = now
         self.frame_counter += 1
+        self._remember_counts(persons, now)
         if ok:
             self.latest = {
                 "camera_id": self.camera_id,

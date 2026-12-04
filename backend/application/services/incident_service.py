@@ -152,7 +152,7 @@ class IncidentService:
                 "dangers": 0,
                 "criticals": 0,
                 "ppe_violations": 0,
-                "safety_pct": 0,
+                "safety_pct": None,     # None = no camera ran that day
             }
 
         if camera_id is not None:
@@ -190,7 +190,7 @@ class IncidentService:
                           else self.stats_repo.get_stats_by_date(day))
                 if record and record.total_frames and record.total_frames > 0:
                     days_map[day]["safety_pct"] = round(
-                        (record.compliant_frames or 0) / record.total_frames * 100
+                        (record.compliant_frames or 0) / record.total_frames * 100, 1
                     )
             except Exception as e:
                 logger.error(f"Failed to get frame counts for {day}: {e}")

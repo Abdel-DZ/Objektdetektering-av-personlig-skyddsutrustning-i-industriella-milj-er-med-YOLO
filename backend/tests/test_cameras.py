@@ -234,3 +234,16 @@ def test_no_cap(monkeypatch):
     start = time.time()
     w._throttle(start)
     assert cap.grabs == 0 and time.time() - start < 0.05
+
+
+def test_overview_counts_survive_one_missed_picture():
+    from engine.camera_worker import CameraWorker
+    w = CameraWorker(1, "A", "0")
+    two = [{"id": 1, "ppe": True}, {"id": 2, "ppe": False}]
+    w._remember_counts(two, now=100.0)
+    w._remember_counts([], now=100.5)          # model missed both in one picture
+    over = w.overview(now=100.6)
+    assert (over["persons"], over["violations"]) == (2, 1)
+    # After the window the empty pictures count again
+    w._remember_counts([], now=103.0)
+    assert w.overview(now=103.0)["persons"] == 0

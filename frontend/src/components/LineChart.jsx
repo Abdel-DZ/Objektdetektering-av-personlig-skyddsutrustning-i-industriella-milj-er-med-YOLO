@@ -46,24 +46,24 @@ export function LineChart({
   // ------------------------------------------------------------
   // EXTRACT VALUES AND LABELS
   // ------------------------------------------------------------
-  const vals = data.map((d) => Number(d[valueKey]));
+  // null = no data that day: no point is drawn and the line breaks there
+  const vals = data.map((d) => (d[valueKey] == null ? null : Number(d[valueKey])));
   const labels = data.map((d) => d[labelKey] ?? "(no label)");
-
-  const min = Math.min(...vals);
-  const max = Math.max(...vals);
 
   const innerW = W - PAD.l - PAD.r;
   const innerH = H - PAD.t - PAD.b;
 
   // ------------------------------------------------------------
   // MAP DATA POINTS TO SVG COORDINATES
+  // Fixed scale 0..1 so the points match the 0-100 % axis labels
   // ------------------------------------------------------------
   const pts = vals.map((v, i) => ({
     x: PAD.l + (i / (vals.length - 1)) * innerW,
-    y: PAD.t + innerH - ((v - min) / (max - min)) * innerH,
+    y: v == null ? null : PAD.t + innerH - Math.min(1, Math.max(0, v)) * innerH,
     label: labels[i],
-    value: vals[i],
+    value: v,
   }));
+  const drawn = pts.filter((p) => p.value != null);
 
   // ------------------------------------------------------------
   // SMOOTH CURVE GENERATION
@@ -90,13 +90,27 @@ export function LineChart({
     return d;
   };
 
-  const path = curve(pts);
+  // One curve per run of days that have data
+  const runs = [];
+  let run = [];
+  for (const p of pts) {
+    if (p.value == null) {
+      if (run.length) runs.push(run);
+      run = [];
+    } else run.push(p);
+  }
+  if (run.length) runs.push(run);
+  const path = runs.map((r) => curve(r)).join(" ");
 
   // ------------------------------------------------------------
   // FORMAT VALUE FOR DISPLAY — use valueFormatter if provided
   // ------------------------------------------------------------
   const formatValue = (v) =>
-    valueFormatter ? valueFormatter(v) : `${(v * 100).toFixed(2)}%`;
+    v == null
+      ? "ingen data"
+      : valueFormatter
+        ? valueFormatter(v)
+        : `${(v * 100).toFixed(2)}%`;
 
   // ------------------------------------------------------------
   // RENDER SVG
@@ -216,12 +230,13 @@ export function LineChart({
 
               if (left + tooltipWidth > W) left = W - tooltipWidth - 10;
               if (left < 0) left = 10;
+              const y = p.y ?? PAD.t + innerH;
 
               setHover({
                 left,
-                top: p.y - 70,
+                top: y - 70,
                 x: p.x,
-                y: p.y,
+                y,
                 label: p.label,
                 value: p.value,
               });
@@ -232,7 +247,7 @@ export function LineChart({
         {/* -------------------------------------------------------- */}
         {/* DATA POINTS (unchanged) */}
         {/* -------------------------------------------------------- */}
-        {pts.map((p, i) => (
+        {drawn.map((p, i) => (
           <circle key={i} cx={p.x} cy={p.y} r={4} fill={color} />
         ))}
 
