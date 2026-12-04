@@ -2,73 +2,50 @@
 
 # ------------------------------------------------------------
 # LIVEVIEW SERVICE
-# Handles WebSocket connections and real-time frame streaming.
+# Streams one camera's picture to a browser, plus the alarms of ALL
+# cameras. The cameras themselves run in the background
+# (engine/camera_worker.py); this only reads their latest result, so
+# a browser never slows down or drives the detection.
 # ------------------------------------------------------------
 
 import asyncio
-from typing import List
+
 from fastapi import WebSocket
-from engine.engine import get_live_frame
+
+from engine.camera_worker import (camera_info, cursor_for_recent_alerts, events_since,
+                                  get_worker)
+
+SEND_INTERVAL = 0.03      # check for a new picture / events this often
+STATUS_INTERVAL = 1.0     # without a picture, send the camera status this often
 
 
 class LiveViewService:
-    def __init__(self):
-        # List of active WebSocket connections
-        self.active_connections: List[WebSocket] = []
-
     async def connect(self, websocket: WebSocket):
-        # Accept WebSocket connection and register it
         await websocket.accept()
-        self.active_connections.append(websocket)
 
-    def disconnect(self, websocket: WebSocket):
-        # Remove WebSocket connection if it exists
-        if websocket in self.active_connections:
-            self.active_connections.remove(websocket)
+    async def stream(self, websocket: WebSocket, camera_id: int):
+        """Runs until the browser disconnects (send_json then raises)."""
+        cursor = cursor_for_recent_alerts()   # replay the latest alarms once
+        last_picture = None
+        last_status = 0.0
+        loop = asyncio.get_running_loop()
+        while True:
+            events, cursor = events_since(cursor)
+            worker = get_worker(camera_id)
+            picture = worker.latest if worker else None
+            now = loop.time()
 
-    async def stream_frames(self, websocket: WebSocket):
-        """
-        Continuously streams frames to the client while the WebSocket is active.
-        Handles None payloads safely to avoid connection drops.
-        """
-        try:
-            while websocket in self.active_connections:
-                # YOLO is CPU/GPU-bound; run it in a thread so the server
-                # keeps handling other requests while a frame is processed
-                payload = await asyncio.to_thread(get_live_frame)
-
-                # Skip empty frames (camera not ready, YOLO warmup, etc.)
-                if payload is None:
-                    await asyncio.sleep(0.03)
-                    continue
-
-                # Send frame payload to frontend
+            new_picture = picture is not None and picture is not last_picture
+            if new_picture or events or now - last_status >= STATUS_INTERVAL:
+                payload = dict(picture) if new_picture else {}
+                payload["camera_id"] = camera_id
+                payload["camera"] = camera_info(camera_id)
+                payload["alerts"] = [e["data"] for e in events if e["kind"] == "alert"]
+                payload["ai_reviews"] = [e["data"] for e in events if e["kind"] == "ai_review"]
+                payload["notifications"] = [e["data"] for e in events
+                                            if e["kind"] == "notification"]
                 await websocket.send_json(payload)
+                last_picture = picture if new_picture else last_picture
+                last_status = now
 
-                # Small delay to control stream rate
-                await asyncio.sleep(0.03)
-
-        except Exception as e:
-            # Log streaming errors (usually harmless on startup)
-            print(f"Error streaming frames: {e}")
-
-        finally:
-            # Ensure connection is removed on exit
-            self.disconnect(websocket)
-
-    async def send_frame(self, websocket: WebSocket):
-        """
-        Sends a single frame to the client.
-        Legacy method kept for compatibility.
-        """
-        try:
-            payload = await asyncio.to_thread(get_live_frame)
-
-            if payload is None:
-                return
-
-            await websocket.send_json(payload)
-
-        except Exception:
-            # Ignore single-frame errors
-            pass
+            await asyncio.sleep(SEND_INTERVAL)

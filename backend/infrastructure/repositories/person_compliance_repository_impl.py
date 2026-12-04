@@ -20,6 +20,7 @@ class PersonComplianceRepository:
         row = PersonCompliance(
             day=period["day"],
             person_id=period["person_id"],
+            camera_id=period.get("camera_id"),
             missing=",".join(period["missing"]),
             started_at=period["started_at"],
         )
@@ -53,23 +54,30 @@ class PersonComplianceRepository:
         row.notified_at = when
         self.db.commit()
 
-    def close_all_open(self, ended_by="restart") -> int:
+    def close_all_open(self, ended_by="restart", camera_id=None) -> int:
         """
         Periods left open by a backend restart cannot be continued (the
         re-identification memory is gone). Their end time is unknown, so
-        ended_at stays empty and ended_by says why.
+        ended_at stays empty and ended_by says why. camera_id: only that
+        camera (its worker was restarted); None = all cameras.
         """
-        rows = self.db.query(PersonCompliance).filter(PersonCompliance.ended_by.is_(None)).all()
+        q = self.db.query(PersonCompliance).filter(PersonCompliance.ended_by.is_(None))
+        if camera_id is not None:
+            q = q.filter(PersonCompliance.camera_id == camera_id)
+        rows = q.all()
         for row in rows:
             row.ended_by = ended_by
         self.db.commit()
         return len(rows)
 
-    def max_person_id(self, day: str) -> int:
-        """Highest person id used today, so a restart continues numbering."""
+    def max_person_id(self, day: str, camera_id=None) -> int:
+        """Highest person id used today (on that camera), so a restart
+        continues numbering."""
+        q = self.db.query(PersonCompliance.person_id).filter(PersonCompliance.day == day)
+        if camera_id is not None:
+            q = q.filter(PersonCompliance.camera_id == camera_id)
         row = (
-            self.db.query(PersonCompliance.person_id)
-            .filter(PersonCompliance.day == day)
+            q
             .order_by(PersonCompliance.person_id.desc())
             .first()
         )
@@ -79,6 +87,7 @@ class PersonComplianceRepository:
         return (
             self.db.query(PersonCompliance)
             .filter(PersonCompliance.day == day)
-            .order_by(PersonCompliance.person_id, PersonCompliance.started_at)
+            .order_by(PersonCompliance.camera_id, PersonCompliance.person_id,
+                      PersonCompliance.started_at)
             .all()
         )

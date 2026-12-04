@@ -57,9 +57,10 @@ def build_message(alarm):
     """alarm: {"person_id", "missing": [...], "started_at": datetime, "ai_verdict", "ai_reason"}"""
     missing = ", ".join(PPE_SV.get(m, m.replace("_", " ")) for m in alarm["missing"])
     since = alarm["started_at"].strftime("%H:%M")
-    subject = f"PPE-larm: Person {alarm['person_id']} saknar {missing}"
+    where = f"{alarm['camera_name']}: " if alarm.get("camera_name") else ""
+    subject = f"PPE-larm: {where}Person {alarm['person_id']} saknar {missing}"
     lines = [
-        f"Person {alarm['person_id']} saknar {missing} sedan {since} "
+        f"{where}Person {alarm['person_id']} saknar {missing} sedan {since} "
         f"({alarm['started_at'].strftime('%Y-%m-%d')}).",
         f"{VERDICT_TEXT.get(alarm.get('ai_verdict'), alarm.get('ai_verdict'))}"
         + (f": {alarm['ai_reason']}" if alarm.get("ai_reason") else ""),

@@ -1,0 +1,122 @@
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from infrastructure.persistence.db import Base, engine, SessionLocal, ensure_schema
+from domain.entities.users import User  # noqa: F401  (register table)
+import domain.entities.incident  # noqa: F401
+import domain.entities.camera  # noqa: F401
+import domain.entities.person_compliance  # noqa: F401
+from dto.user_dto import CreateUserDTO
+from infrastructure.repositories.user_repository_impl import UserRepositoryImpl
+from infrastructure.repositories.camera_repository_impl import CameraRepository
+from api.auth_api import router as auth_router
+from api.camera_api import router as camera_router
+from application.services.incident_service import incident_key
+from engine.camera_worker import (cursor_for_recent_alerts, events_since, parse_source,
+                                  publish)
+from engine.notify import build_message
+
+
+@pytest.fixture(scope="module")
+def client():
+    Base.metadata.drop_all(bind=engine)
+    Base.metadata.create_all(bind=engine)
+    ensure_schema()
+    db = SessionLocal()
+    repo = UserRepositoryImpl(db)
+    repo.create_user(CreateUserDTO(email="admin@test.se", password="secret1",
+                                   full_name="Admin", role="admin"))
+    repo.create_user(CreateUserDTO(email="op@test.se", password="secret2",
+                                   full_name="Op", role="operator"))
+    db.close()
+    app = FastAPI()
+    app.include_router(auth_router)
+    app.include_router(camera_router)
+    return TestClient(app)
+
+
+def login(client, email, password):
+    res = client.post("/auth/login", json={"email": email, "password": password})
+    return {"Authorization": f"Bearer {res.json()['access_token']}"}
+
+
+def test_default_camera_created_once():
+    Base.metadata.create_all(bind=engine)
+    db = SessionLocal()
+    try:
+        repo = CameraRepository(db)
+        for c in repo.list():
+            repo.delete(c.id)
+        repo.ensure_default(0)
+        repo.ensure_default(0)
+        cams = repo.list()
+        assert [(c.name, c.source) for c in cams] == [("Kamera 1", "0")]
+        repo.delete(cams[0].id)
+    finally:
+        db.close()
+
+
+def test_camera_crud_and_roles(client):
+    admin = login(client, "admin@test.se", "secret1")
+    op = login(client, "op@test.se", "secret2")
+
+    res = client.post("/cameras", json={"name": " Lager ", "source": "rtsp://u:p@cam/1"},
+                      headers=admin)
+    assert res.status_code == 200
+    cam = res.json()
+    assert cam["name"] == "Lager" and cam["source"] == "rtsp://u:p@cam/1"
+    assert cam["status"] == "stopped"
+
+    # Operators see the camera but not its address (may contain a password)
+    listed = client.get("/cameras", headers=op).json()
+    assert listed["can_edit"] is False
+    assert "source" not in listed["cameras"][0]
+    assert client.post("/cameras", json={"name": "x", "source": "0"}, headers=op).status_code == 403
+    assert client.delete(f"/cameras/{cam['id']}", headers=op).status_code == 403
+
+    assert client.post("/cameras", json={"name": "  ", "source": "0"}, headers=admin).status_code == 422
+    assert client.post("/cameras", json={"name": "x"}, headers=admin).status_code == 422
+
+    res = client.put(f"/cameras/{cam['id']}", json={"name": "Lastkaj", "enabled": False},
+                     headers=admin)
+    assert res.json()["name"] == "Lastkaj" and res.json()["enabled"] is False
+
+    assert client.delete(f"/cameras/{cam['id']}", headers=admin).status_code == 200
+    assert client.delete(f"/cameras/{cam['id']}", headers=admin).status_code == 404
+    assert client.put("/cameras/9999", json={"name": "y"}, headers=admin).status_code == 404
+
+
+def test_incident_keys_are_per_camera():
+    assert incident_key(4, "helmet") == "4:helmet"
+    assert incident_key(4, "helmet", 2) == "2/4:helmet"
+    assert incident_key(4, "helmet", 1) != incident_key(4, "helmet", 2)
+
+
+def test_parse_source():
+    assert parse_source("0") == 0
+    assert parse_source(" 1 ") == 1
+    assert parse_source("rtsp://cam/1") == "rtsp://cam/1"
+    assert parse_source("C:/videos/a.mp4") == "C:/videos/a.mp4"
+
+
+def test_event_bus_replays_recent_alerts():
+    _, start = events_since(10**9)
+    for i in range(5):
+        publish("alert", {"id": f"a{i}"})
+    publish("ai_review", {"period_key": 1})
+    events, cursor = events_since(start)
+    assert [e["data"].get("id") for e in events] == ["a0", "a1", "a2", "a3", "a4", None]
+    assert events_since(cursor)[0] == []
+    # A new browser gets (at most) the last n alarms
+    replay, _ = events_since(cursor_for_recent_alerts(n=2))
+    assert [e["data"]["id"] for e in replay if e["kind"] == "alert"] == ["a3", "a4"]
+
+
+def test_message_names_the_camera():
+    from datetime import datetime
+    subject, body = build_message({"person_id": 4, "missing": ["vest"], "camera_name": "Lager",
+                                   "started_at": datetime(2026, 1, 2, 7, 42),
+                                   "ai_verdict": "confirmed", "ai_reason": None})
+    assert subject == "PPE-larm: Lager: Person 4 saknar väst"
+    assert body.startswith("Lager: Person 4 saknar väst sedan 07:42")

@@ -66,10 +66,18 @@ def get_person_log(day: Optional[str] = None):
         finally:
             db.close()
 
+        from infrastructure.repositories.camera_repository_impl import CameraRepository
+        db = next(get_db())
+        try:
+            names = {c.id: c.name for c in CameraRepository(db).list()}
+        finally:
+            db.close()
+
+        # Person numbers are per camera: group by (camera, person)
         persons = {}
         for r in rows:
             seconds = (r.ended_at - r.started_at).total_seconds() if r.ended_at else None
-            persons.setdefault(r.person_id, []).append({
+            persons.setdefault((r.camera_id, r.person_id), []).append({
                 "missing": [m for m in (r.missing or "").split(",") if m],
                 "started_at": r.started_at.isoformat() if r.started_at else None,
                 "ended_at": r.ended_at.isoformat() if r.ended_at else None,
@@ -82,8 +90,11 @@ def get_person_log(day: Optional[str] = None):
             })
         return {
             "day": day,
-            "persons": [{"person_id": pid, "periods": periods}
-                        for pid, periods in sorted(persons.items())],
+            "persons": [{"person_id": pid, "camera_id": cam,
+                         "camera_name": names.get(cam, "Borttagen kamera" if cam else ""),
+                         "periods": periods}
+                        for (cam, pid), periods in sorted(persons.items(),
+                                                          key=lambda kv: (kv[0][0] or 0, kv[0][1]))],
         }
     except Exception as e:
         return JSONResponse(status_code=500, content={"error": str(e)})

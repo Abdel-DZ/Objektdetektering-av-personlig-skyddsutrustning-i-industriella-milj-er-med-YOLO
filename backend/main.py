@@ -34,6 +34,7 @@ from api.liveview_api import router as liveview_router
 from api.engine_api import router as engine_router
 from api.incident_api import router as incident_router
 from api.notification_api import router as notification_router
+from api.camera_api import router as camera_router
 # DISABLED: realtime_api conflicts with liveview_api on ws://realtime/ws
 # from api.realtime_api import router as realtime_router
 
@@ -48,6 +49,7 @@ from domain.entities.events import Event
 from domain.entities.incident import Incident
 from domain.entities.person_compliance import PersonCompliance  # noqa: F401 (creates table)
 from domain.entities.notification_settings import NotificationSettings  # noqa: F401
+from domain.entities.camera import Camera  # noqa: F401
 
 Base.metadata.create_all(bind=engine)
 ensure_schema()
@@ -79,9 +81,29 @@ app.include_router(liveview_router)
 app.include_router(engine_router)
 app.include_router(incident_router)
 app.include_router(notification_router)
+app.include_router(camera_router)
 # DISABLED: app.include_router(realtime_router)
 
 
 @app.get("/")
 def root():
     return {"status": "ok", "message": "SafetyVision backend is running"}
+
+
+# ------------------------------------------------------------
+# CAMERAS — every enabled camera runs in the background from start-up,
+# so alarms do not depend on someone having the Live View open.
+# PPE_START_CAMERAS=0 turns this off (tests).
+# ------------------------------------------------------------
+@app.on_event("startup")
+def _start_cameras():
+    if os.environ.get("PPE_START_CAMERAS", "1") != "0":
+        import threading
+        from engine.camera_worker import start_cameras
+        threading.Thread(target=start_cameras, name="start-cameras", daemon=True).start()
+
+
+@app.on_event("shutdown")
+def _stop_cameras():
+    from engine.camera_worker import stop_all
+    stop_all()

@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 _db_file = os.path.join(tempfile.mkdtemp(), "test.db")
 os.environ["DATABASE_URL"] = f"sqlite:///{_db_file}"
 os.environ.setdefault("SECRET_KEY", "test-secret-key")
+os.environ["PPE_START_CAMERAS"] = "0"   # no camera workers in tests
 
 for name in ["cv2", "ultralytics", "deep_sort_realtime",
              "deep_sort_realtime.deepsort_tracker"]:

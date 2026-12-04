@@ -56,16 +56,22 @@ export function PersonLog() {
   }, [day]);
 
   const rows = (data?.persons || []).flatMap((p) =>
-    p.periods.map((period, i) => ({ person: p.person_id, ...period, key: `${p.person_id}_${i}` })),
+    p.periods.map((period, i) => ({
+      person: p.person_id,
+      camera: p.camera_name || "",
+      ...period,
+      key: `${p.camera_id}_${p.person_id}_${i}`,
+    })),
   );
   const openNow = rows.filter((r) => r.ended_by == null).length;
 
   function exportCSV() {
-    const header = "Dag,Person,Saknas,Från,Till,Varaktighet (min),Status,AI-kontroll,AI-motivering,Avisering\n";
+    const header = "Dag,Kamera,Person,Saknas,Från,Till,Varaktighet (min),Status,AI-kontroll,AI-motivering,Avisering\n";
     const body = rows
       .map((r) =>
         [
           day,
+          `"${r.camera}"`,
           r.person,
           `"${r.missing.join(", ")}"`,
           hhmm(r.started_at),
@@ -129,7 +135,7 @@ export function PersonLog() {
           <table style={S.table}>
             <thead>
               <tr>
-                {["Person", "Saknas", "Från", "Till", "Varaktighet", "Status", "AI-kontroll", "Avisering"].map((h) => (
+                {["Kamera", "Person", "Saknas", "Från", "Till", "Varaktighet", "Status", "AI-kontroll", "Avisering"].map((h) => (
                   <th key={h} style={S.th}>
                     {h}
                   </th>
@@ -141,6 +147,7 @@ export function PersonLog() {
                 const status = STATUS[r.ended_by] || STATUS.null;
                 return (
                   <tr key={r.key}>
+                    <td style={{ ...S.td, color: "#94A3B8" }}>{r.camera || "—"}</td>
                     <td style={{ ...S.td, color: "#D1D5DB", fontWeight: 600 }}>Person {r.person}</td>
                     <td style={S.td}>
                       {r.missing.map((m) => (

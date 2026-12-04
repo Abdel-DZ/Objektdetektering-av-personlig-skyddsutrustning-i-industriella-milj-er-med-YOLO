@@ -18,6 +18,9 @@ class IncidentDTO(BaseModel):
     # Person involved in the incident
     person_id: str
 
+    # Camera that saw it (None = before multi-camera)
+    camera_id: Optional[int] = None
+
     # Incident type (ppe_missing, machine_proximity, zone_violation)
     type: str
 

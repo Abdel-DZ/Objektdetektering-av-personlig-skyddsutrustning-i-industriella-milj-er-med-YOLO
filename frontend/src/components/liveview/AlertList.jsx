@@ -164,7 +164,7 @@ export default function AlertList({ alerts }) {
 
             {/* Frame + person */}
             <div style={{ fontSize: 10, color: "#4B5563", marginTop: 3 }}>
-              FRM:{alert.frame_id} · P#{alert.person_id}
+              {alert.camera_name ? `${alert.camera_name} · ` : ""}FRM:{alert.frame_id} · P#{alert.person_id}
             </div>
           </div>
         ))}

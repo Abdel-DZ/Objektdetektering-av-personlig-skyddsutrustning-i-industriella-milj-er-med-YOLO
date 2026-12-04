@@ -16,8 +16,11 @@ class Incident(Base):
     # Primary key identifier
     id = Column(Integer, primary_key=True, index=True)
 
-    # Person involved in the incident
+    # Person involved in the incident (number on that camera's day)
     person_id = Column(String, index=True)
+
+    # Camera that saw it (empty for incidents from before cameras existed)
+    camera_id = Column(Integer, index=True, nullable=True)
 
     # Incident type (ppe_missing, machine_proximity, zone_violation)
     type = Column(String, index=True)

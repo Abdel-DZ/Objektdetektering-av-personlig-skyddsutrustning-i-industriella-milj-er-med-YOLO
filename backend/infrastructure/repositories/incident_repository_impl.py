@@ -20,9 +20,11 @@ class IncidentRepositoryImpl(IIncidentRepository):
         self.db = db
 
     # Create a new incident
-    def create_incident(self, person_id: str, type: str, severity: str, description: str, frame_id: int) -> Incident:
+    def create_incident(self, person_id: str, type: str, severity: str, description: str,
+                        frame_id: int, camera_id: Optional[int] = None) -> Incident:
         incident = Incident(
             person_id=person_id,
+            camera_id=camera_id,
             type=type,
             severity=severity,
             description=description,
@@ -52,12 +54,15 @@ class IncidentRepositoryImpl(IIncidentRepository):
         return incident
 
     # Get active (unresolved) incident by person and type
-    def get_active_incident(self, person_id: str, type: str) -> Optional[Incident]:
+    def get_active_incident(self, person_id: str, type: str,
+                            camera_id: Optional[int] = None) -> Optional[Incident]:
         return (
             self.db.query(Incident)
             .filter(
                 Incident.person_id == person_id,
                 Incident.type == type,
+                Incident.camera_id == camera_id if camera_id is not None
+                else Incident.camera_id.is_(None),
                 Incident.resolved == False
             )
             .first()

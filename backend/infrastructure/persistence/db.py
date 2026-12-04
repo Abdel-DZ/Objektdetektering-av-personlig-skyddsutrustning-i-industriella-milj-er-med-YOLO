@@ -52,3 +52,11 @@ def ensure_schema():
                               ("notified_at", "DATETIME")):
                 if col not in cols:
                     conn.execute(text(f"ALTER TABLE person_compliance ADD COLUMN {col} {kind}"))
+            if "camera_id" not in cols:
+                conn.execute(text("ALTER TABLE person_compliance ADD COLUMN camera_id INTEGER"))
+    # Camera on incidents (multi-camera)
+    if "incidents" in insp.get_table_names():
+        cols = {c["name"] for c in insp.get_columns("incidents")}
+        if "camera_id" not in cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE incidents ADD COLUMN camera_id INTEGER"))

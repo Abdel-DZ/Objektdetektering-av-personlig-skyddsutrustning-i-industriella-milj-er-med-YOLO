@@ -20,6 +20,8 @@ class PersonCompliance(Base):
     # Local date (YYYY-MM-DD) and the person's id on that day
     day = Column(String, index=True)
     person_id = Column(Integer, index=True)
+    # Camera the person was seen on (person numbers are per camera)
+    camera_id = Column(Integer, index=True, nullable=True)
 
     # Comma separated missing items, e.g. "helmet,vest"
     missing = Column(String)

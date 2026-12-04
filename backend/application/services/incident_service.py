@@ -21,12 +21,17 @@ logger = logging.getLogger(__name__)
 # ------------------------------------------------------------
 # IN-MEMORY COOLDOWN TRACKER
 # Prevents duplicate incidents for same type within cooldown window
-# Key format: "person_id:type"
+# Key format: "person_id:type", or "camera_id/person_id:type" per camera
 # Value: timestamp of last incident creation
 # ------------------------------------------------------------
 _active_incidents: Dict[str, int] = {}
 _cooldown_timestamps: Dict[str, float] = {}
 COOLDOWN_SECONDS = 30
+
+
+def incident_key(person_id, type, camera_id=None) -> str:
+    base = f"{person_id}:{type}"
+    return base if camera_id is None else f"{camera_id}/{base}"
 
 
 class IncidentService:
@@ -39,8 +44,9 @@ class IncidentService:
     # CREATE OR SKIP INCIDENT BASED ON COOLDOWN
     # Returns new incident if created, None if within cooldown window
     # ------------------------------------------------------------
-    def handle_incident(self, person_id: str, type: str, severity: str, description: str, frame_id: int) -> Optional[IncidentDTO]:
-        key = f"{person_id}:{type}"
+    def handle_incident(self, person_id: str, type: str, severity: str, description: str,
+                        frame_id: int, camera_id: Optional[int] = None) -> Optional[IncidentDTO]:
+        key = incident_key(person_id, type, camera_id)
         now = time.time()
 
         # If incident already active in memory — skip DB lookup and return None
@@ -55,7 +61,7 @@ class IncidentService:
                 return None
 
         # Check if incident already active in database
-        existing = self.repo.get_active_incident(person_id, type)
+        existing = self.repo.get_active_incident(person_id, type, camera_id)
         if existing:
             _active_incidents[key] = existing.id
             _cooldown_timestamps[key] = now
@@ -68,7 +74,8 @@ class IncidentService:
                 type=type,
                 severity=severity,
                 description=description,
-                frame_id=frame_id
+                frame_id=frame_id,
+                camera_id=camera_id,
             )
             _active_incidents[key] = incident.id
             _cooldown_timestamps[key] = now
@@ -83,8 +90,9 @@ class IncidentService:
     # RESOLVE INCIDENT WHEN PERSON IS COMPLIANT AGAIN
     # Creates an info incident to mark compliance restored
     # ------------------------------------------------------------
-    def resolve_incident(self, person_id: str, type: str) -> Optional[IncidentDTO]:
-        key = f"{person_id}:{type}"
+    def resolve_incident(self, person_id: str, type: str,
+                         camera_id: Optional[int] = None) -> Optional[IncidentDTO]:
+        key = incident_key(person_id, type, camera_id)
 
         if key not in _active_incidents:
             return None

@@ -3,6 +3,7 @@ import React, { useState, useEffect } from "react";
 import { S } from "../components/Styles";
 import { fmt } from "../utils/fmt";
 import { getIncidents } from "../../api/incidents";
+import { listCameras } from "../../api/cameras";
 import { PersonLog } from "../components/PersonLog";
 
 // ------------------------------------------------------------
@@ -43,7 +44,14 @@ function EventLog() {
   const [filterFrom, setFilterFrom] = useState("");
   const [filterTo, setFilterTo] = useState("");
   const [page, setPage] = useState(0);
+  const [cameraNames, setCameraNames] = useState({});
   const PER_PAGE = 20;
+
+  useEffect(() => {
+    listCameras(localStorage.getItem("token"))
+      .then((d) => setCameraNames(Object.fromEntries(d.cameras.map((c) => [c.id, c.name]))))
+      .catch(() => {});
+  }, []);
 
   // ------------------------------------------------------------
   // FETCH INCIDENTS FROM BACKEND
@@ -255,6 +263,7 @@ function EventLog() {
                   "Severity",
                   "Typ",
                   "Beskrivning",
+                  "Kamera",
                   "Person",
                   "Frame",
                   "Duration",
@@ -309,6 +318,11 @@ function EventLog() {
                     {a.description}
                   </td>
 
+                  {/* Kamera */}
+                  <td style={{ ...S.td, color: "#94A3B8" }}>
+                    {a.camera_id ? cameraNames[a.camera_id] || "Borttagen kamera" : "—"}
+                  </td>
+
                   {/* Person */}
                   <td style={{ ...S.td, color: "#6B7280" }}>#{a.person_id}</td>
 
@@ -326,7 +340,7 @@ function EventLog() {
               {paged.length === 0 && (
                 <tr>
                   <td
-                    colSpan={8}
+                    colSpan={9}
                     style={{
                       ...S.td,
                       textAlign: "center",

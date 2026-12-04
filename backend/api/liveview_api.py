@@ -62,28 +62,29 @@ async def liveview_ws(websocket: WebSocket):
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 
+    # Which camera's picture to show: ?camera_id=2 (default: the first one)
+    try:
+        camera_id = int(websocket.query_params.get("camera_id", "0"))
+    except ValueError:
+        camera_id = 0
+    if camera_id <= 0:
+        from infrastructure.repositories.camera_repository_impl import CameraRepository
+        db = SessionLocal()
+        try:
+            cams = CameraRepository(db).list()
+            camera_id = cams[0].id if cams else 0
+        finally:
+            db.close()
+
     service = LiveViewService()
     await service.connect(websocket)
-
     try:
-        while True:
-            try:
-                # Stream one frame (service handles None safely)
-                await service.stream_frames(websocket)
-
-            except Exception as e:
-                # IMPORTANT: Do NOT close WebSocket on frame errors
-                print(f"Error streaming frames: {e}")
-
-            # Prevent CPU overload
-            await asyncio.sleep(0.001)
-
+        await service.stream(websocket, camera_id)
     except WebSocketDisconnect:
-        service.disconnect(websocket)
-
+        pass
     except Exception as e:
+        # A closed connection ends up here too (send on a closed socket)
         print("STREAM ERROR:", e)
-        service.disconnect(websocket)
 
 
 # ------------------------------------------------------------

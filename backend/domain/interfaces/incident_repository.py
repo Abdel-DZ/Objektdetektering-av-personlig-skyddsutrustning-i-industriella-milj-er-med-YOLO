@@ -14,7 +14,8 @@ class IIncidentRepository(ABC):
 
     # Create a new incident
     @abstractmethod
-    def create_incident(self, person_id: str, type: str, severity: str, description: str, frame_id: int) -> Incident:
+    def create_incident(self, person_id: str, type: str, severity: str, description: str,
+                        frame_id: int, camera_id: Optional[int] = None) -> Incident:
         pass
 
     # Resolve an existing incident
@@ -24,7 +25,8 @@ class IIncidentRepository(ABC):
 
     # Get active (unresolved) incident by person and type
     @abstractmethod
-    def get_active_incident(self, person_id: str, type: str) -> Optional[Incident]:
+    def get_active_incident(self, person_id: str, type: str,
+                            camera_id: Optional[int] = None) -> Optional[Incident]:
         pass
 
     # Get all incidents

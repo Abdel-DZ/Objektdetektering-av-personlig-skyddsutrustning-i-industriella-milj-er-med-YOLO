@@ -11,7 +11,9 @@ import { S } from "../components/Styles";
 import { CameraFeed, AlertList, LiveStats } from "../components/liveview";
 import { DetectionSettings } from "../components/liveview/DetectionSettings";
 import { NotificationSettings } from "../components/liveview/NotificationSettings";
+import { CameraSettings, STATUS } from "../components/liveview/CameraSettings";
 import { API_URL, WS_URL } from "../../api/config";
+import { listCameras } from "../../api/cameras";
 
 export function LiveViewPage({ token, onUnauthorized }) {
   // Keep latest logout callback in a ref so the WebSocket isn't reopened
@@ -26,11 +28,45 @@ export function LiveViewPage({ token, onUnauthorized }) {
   const [alerts, setAlerts] = useState([]);
   const [ppeProfile, setPpeProfile] = useState(null);
   const [aiStatus, setAiStatus] = useState("off");
+  const [cameras, setCameras] = useState([]);
+  const [canEdit, setCanEdit] = useState(false);
+  const [cameraId, setCameraId] = useState(
+    () => Number(localStorage.getItem("ppe_camera_id")) || null
+  );
+  const [camStatus, setCamStatus] = useState(null);
+
+  // Camera list (status refreshes every 5 s)
+  const loadCameras = useCallback(() => {
+    listCameras(token)
+      .then((d) => {
+        setCameras(d.cameras);
+        setCanEdit(d.can_edit);
+        setCameraId((cur) =>
+          d.cameras.some((c) => c.id === cur) ? cur : d.cameras[0]?.id ?? null
+        );
+      })
+      .catch((e) => console.error(e));
+  }, [token]);
+  useEffect(() => {
+    loadCameras();
+    const t = setInterval(loadCameras, 5000);
+    return () => clearInterval(t);
+  }, [loadCameras]);
 
   useEffect(() => {
+    if (cameraId != null) localStorage.setItem("ppe_camera_id", String(cameraId));
+  }, [cameraId]);
+
+  useEffect(() => {
+    if (cameraId == null) return undefined;
+    // New camera: clear its picture, keep the alarms of all cameras
+    setFrame(null);
+    setPersons([]);
+    setCamStatus(null);
+
     // Browsers can't send headers on a WebSocket, so the JWT goes in the URL
     const ws = new WebSocket(
-      `${WS_URL}/realtime/ws?token=${encodeURIComponent(token)}`,
+      `${WS_URL}/realtime/ws?token=${encodeURIComponent(token)}&camera_id=${cameraId}`,
     );
 
     ws.onopen = () => {
@@ -45,9 +81,16 @@ export function LiveViewPage({ token, onUnauthorized }) {
       if (data.frame_id !== undefined) setFrameNum(data.frame_id);
       if (data.fps !== undefined) setFps(data.fps);
 
-      // Cap alert list to 100 to prevent memory leak
-      if (data.alerts)
-        setAlerts((prev) => [...data.alerts, ...prev].slice(0, 100));
+      if (data.camera) setCamStatus(data.camera);
+
+      // Alarms of every camera; recent ones are re-sent on reconnect,
+      // so skip ids we already have. Cap at 100.
+      if (data.alerts?.length)
+        setAlerts((prev) => {
+          const seen = new Set(prev.map((a) => a.id));
+          const fresh = data.alerts.filter((a) => !seen.has(a.id)).reverse();
+          return fresh.length ? [...fresh, ...prev].slice(0, 100) : prev;
+        });
 
       // Claude's answer arrives later: put it on the alarm of that period
       if (data.ai_reviews?.length)
@@ -93,7 +136,7 @@ export function LiveViewPage({ token, onUnauthorized }) {
         ws.close();
       } catch (_) {}
     };
-  }, [token]);
+  }, [token, cameraId]);
 
   // ------------------------------------------------------------
   // HANDLE PROFILE CHANGE FROM DROPDOWN
@@ -199,6 +242,39 @@ export function LiveViewPage({ token, onUnauthorized }) {
             ))}
           </div>
 
+          {/* CAMERA TABS */}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            {cameras.map((c) => {
+              const st = STATUS[c.status] || STATUS.stopped;
+              const active = c.id === cameraId;
+              return (
+                <button
+                  key={c.id}
+                  onClick={() => setCameraId(c.id)}
+                  title={c.error || st.label}
+                  style={{
+                    ...S.btn(active ? "primary" : "secondary"),
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                  }}
+                >
+                  <span style={{ width: 8, height: 8, borderRadius: 4, background: st.color }} />
+                  {c.name}
+                </button>
+              );
+            })}
+            {camStatus && camStatus.status !== "running" && (
+              <span style={{ fontSize: 12, color: (STATUS[camStatus.status] || STATUS.stopped).color }}>
+                {camStatus.status === "error"
+                  ? `Fel: ${camStatus.error || "okänt"} — försöker igen…`
+                  : camStatus.status === "starting"
+                  ? "Startar kameran…"
+                  : "Kameran är avstängd"}
+              </span>
+            )}
+          </div>
+
           {/* CAMERA FEED */}
           <div
             style={{
@@ -285,6 +361,7 @@ export function LiveViewPage({ token, onUnauthorized }) {
             token={token}
             onUnauthorized={() => onUnauthorizedRef.current?.()}
           />
+          <CameraSettings token={token} cameras={cameras} canEdit={canEdit} onChanged={loadCameras} />
           <NotificationSettings token={token} aiActive={aiStatus === "on"} />
         </div>
 
