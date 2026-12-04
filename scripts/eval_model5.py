@@ -36,6 +36,7 @@ ROOT = os.path.join(HERE, "..")
 DEFAULT_WEIGHTS = os.path.join(ROOT, "backend", "models", "model5.pt")
 OUT_DIR = os.path.join(ROOT, "results", "eval_model5")
 IMGSZ = 640
+SAHI = False
 
 THRESHOLDS = [0.1, 0.2, 0.3, 0.4, 0.5]
 IOU_MATCH = 0.5
@@ -118,7 +119,85 @@ def match_image(gt, preds, conf):
     return tp, missed, fp
 
 
-def eval_images(model, data_root, imgsz, device, batch, limit=None):
+def r_to_preds(r, x0=0.0, y0=0.0, sx=1.0, sy=1.0):
+    """YOLO result -> [[cls, conf, x1n, y1n, x2n, y2n], ...] in full-image coords."""
+    out = []
+    for c, s, b in zip(r.boxes.cls.cpu().numpy(), r.boxes.conf.cpu().numpy(),
+                       r.boxes.xyxyn.cpu().numpy()):
+        out.append([int(c), float(s), float(x0 + b[0] * sx), float(y0 + b[1] * sy),
+                    float(x0 + b[2] * sx), float(y0 + b[3] * sy)])
+    return out
+
+
+def predict_sliced(model, path, conf, imgsz, device, grid=2, overlap=0.2, merge_iou=0.5):
+    """
+    SAHI-style inference: the whole image plus a grid x grid set of
+    overlapping tiles, each run at imgsz. Small objects become larger
+    inside a tile. Results are mapped back and merged with per-class NMS.
+    """
+    import cv2
+
+    img = cv2.imread(path)
+    h, w = img.shape[:2]
+    tw, th = w / (grid - (grid - 1) * overlap), h / (grid - (grid - 1) * overlap)
+    step_x, step_y = tw * (1 - overlap), th * (1 - overlap)
+
+    crops, offsets = [img], [(0.0, 0.0, 1.0, 1.0)]
+    for gy in range(grid):
+        for gx in range(grid):
+            x1, y1 = int(gx * step_x), int(gy * step_y)
+            x2, y2 = min(int(x1 + tw), w), min(int(y1 + th), h)
+            crops.append(img[y1:y2, x1:x2])
+            offsets.append((x1 / w, y1 / h, (x2 - x1) / w, (y2 - y1) / h))
+
+    preds = []
+    results = model.predict(crops, conf=conf, imgsz=imgsz, device=device, verbose=False)
+    for i, (r, (x0, y0, sx, sy)) in enumerate(zip(results, offsets)):
+        for p in r_to_preds(r, x0, y0, sx, sy):
+            # A tile box touching an INNER tile edge is a cut-off object:
+            # drop it, the whole image / neighbouring tile sees it whole.
+            if i > 0:
+                e = 0.003
+                cut = ((x0 > 0 and p[2] <= x0 + e) or (y0 > 0 and p[3] <= y0 + e) or
+                       (x0 + sx < 1 and p[4] >= x0 + sx - e) or (y0 + sy < 1 and p[5] >= y0 + sy - e))
+                if cut:
+                    continue
+            preds.append(p)
+    if not preds:
+        return []
+    import torch
+    from torchvision.ops import batched_nms
+    t = torch.tensor(preds)
+    keep = batched_nms(t[:, 2:6], t[:, 1], t[:, 0].long(), merge_iou)
+    return [preds[j] for j in keep.tolist()]
+
+
+def merge_ios(preds, thr=0.5):
+    """
+    Per-class greedy merge like SAHI: overlap is measured as
+    intersection / smaller box (IoS), so a half-person cut by a tile edge
+    is merged into the whole person instead of becoming a false alarm.
+    The kept box is grown to cover the merged one.
+    """
+    kept = []
+    for p in sorted(preds, key=lambda p: -p[1]):
+        for k in kept:
+            if k[0] != p[0]:
+                continue
+            ix = max(0.0, min(k[4], p[4]) - max(k[2], p[2]))
+            iy = max(0.0, min(k[5], p[5]) - max(k[3], p[3]))
+            inter = ix * iy
+            smaller = min((k[4] - k[2]) * (k[5] - k[3]), (p[4] - p[2]) * (p[5] - p[3]))
+            if smaller > 0 and inter / smaller >= thr:
+                k[2], k[3] = min(k[2], p[2]), min(k[3], p[3])
+                k[4], k[5] = max(k[4], p[4]), max(k[5], p[5])
+                break
+        else:
+            kept.append(list(p))
+    return kept
+
+
+def eval_images(model, data_root, imgsz, device, batch, limit=None, sahi=False):
     img_dir = os.path.join(data_root, "images", "test")
     lbl_dir = os.path.join(data_root, "labels", "test")
     images = sorted(
@@ -144,19 +223,19 @@ def eval_images(model, data_root, imgsz, device, batch, limit=None):
                     row = json.loads(line)
                     cache[row["img"]] = row["preds"]
                 except (ValueError, KeyError):
-                    break  # half-written last line after a crash
+                    continue  # half-written line after a crash: redo that image
         print(f"  resuming: {len(cache)} images already done")
 
     todo = [p for p in images if os.path.basename(p) not in cache]
     with open(cache_path, "a", encoding="utf-8") as cache_f:
         for start in range(0, len(todo), batch):
             chunk = todo[start:start + batch]
-            results = model.predict(chunk, conf=min(THRESHOLDS), imgsz=imgsz, device=device,
-                                    verbose=False)
-            for path, r in zip(chunk, results):
-                preds = [[int(c), float(s), *map(float, b)]
-                         for c, s, b in zip(r.boxes.cls.cpu().numpy(), r.boxes.conf.cpu().numpy(),
-                                            r.boxes.xyxyn.cpu().numpy())]
+            if sahi:
+                all_preds = [predict_sliced(model, p, min(THRESHOLDS), imgsz, device) for p in chunk]
+            else:
+                all_preds = [r_to_preds(r) for r in model.predict(
+                    chunk, conf=min(THRESHOLDS), imgsz=imgsz, device=device, verbose=False)]
+            for path, preds in zip(chunk, all_preds):
                 cache[os.path.basename(path)] = preds
                 cache_f.write(json.dumps({"img": os.path.basename(path), "preds": preds}) + "\n")
             cache_f.flush()
@@ -281,7 +360,7 @@ def pct(x):
 
 
 def write_report(img_res, video_rows, backend_conf):
-    lines = [f"# Utvärdering av model5 (imgsz {IMGSZ})", ""]
+    lines = [f"# Utvärdering av model5 (imgsz {IMGSZ}{', SAHI 2x2' if SAHI else ''})", ""]
     if img_res:
         names, gt_count, gt_size_count, per_conf, n_img = img_res
         lines += [f"## Del 1: testbilder ({n_img} bilder, IoU ≥ {IOU_MATCH})", "",
@@ -365,21 +444,27 @@ def main():
     p.add_argument("--limit", type=int, help="only the first N test images (quick check)")
     p.add_argument("--max-frames", type=int, default=1500,
                    help="frames per video (0 = all); CPU runs ~1 frame/s")
+    p.add_argument("--sahi", action="store_true",
+                   help="sliced inference: whole image + 2x2 overlapping tiles (~5x slower)")
     p.add_argument("--out", help="output folder (default results/eval_model5, or _<imgsz> if not 640)")
     args = p.parse_args()
 
     global OUT_DIR
     if args.out:
         OUT_DIR = args.out
-    elif args.imgsz != 640:
-        OUT_DIR = f"{OUT_DIR}_{args.imgsz}"
+    else:
+        if args.imgsz != 640:
+            OUT_DIR = f"{OUT_DIR}_{args.imgsz}"
+        if args.sahi:
+            OUT_DIR = f"{OUT_DIR}_sahi"
     os.makedirs(OUT_DIR, exist_ok=True)
-    global IMGSZ
+    global IMGSZ, SAHI
     IMGSZ = args.imgsz
+    SAHI = args.sahi
     model = YOLO(args.weights)
     conf = backend_confidence()
 
-    img_res = eval_images(model, args.data_root, args.imgsz, args.device, args.batch, args.limit) \
+    img_res = eval_images(model, args.data_root, args.imgsz, args.device, args.batch, args.limit, args.sahi) \
         if args.data_root else None
     if img_res:
         write_report(img_res, [], conf)  # save image results before the slow video part
