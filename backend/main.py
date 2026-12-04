@@ -51,6 +51,8 @@ from domain.entities.incident import Incident
 from domain.entities.person_compliance import PersonCompliance  # noqa: F401 (creates table)
 from domain.entities.notification_settings import NotificationSettings  # noqa: F401
 from domain.entities.camera import Camera  # noqa: F401
+from domain.entities.stats_daily import StatsDaily, CameraStatsDaily  # noqa: F401
+from domain.entities.daily_summary import DailySummary  # noqa: F401
 
 Base.metadata.create_all(bind=engine)
 ensure_schema()
@@ -120,7 +122,9 @@ else:
 def _start_backups():
     if os.environ.get("PPE_START_CAMERAS", "1") != "0":
         from engine.backup import start_daily_backups
+        from engine.retention import start_retention
         start_daily_backups()
+        start_retention()          # GDPR: old detailed logs -> anonymous totals
 
 
 @app.on_event("startup")
@@ -135,5 +139,7 @@ def _start_cameras():
 def _stop_cameras():
     from engine.camera_worker import stop_all
     from engine.backup import stop_daily_backups
+    from engine.retention import stop_retention
     stop_all()
     stop_daily_backups()
+    stop_retention()

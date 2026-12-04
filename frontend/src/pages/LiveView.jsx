@@ -14,6 +14,7 @@ import { NotificationSettings } from "../components/liveview/NotificationSetting
 import { CameraSettings, STATUS } from "../components/liveview/CameraSettings";
 import { CameraOverview } from "../components/liveview/CameraOverview";
 import { BackupSettings } from "../components/liveview/BackupSettings";
+import { PrivacySettings } from "../components/liveview/PrivacySettings";
 import { WS_URL } from "../../api/config";
 import { listCameras, updateCamera } from "../../api/cameras";
 
@@ -384,6 +385,7 @@ export function LiveViewPage({ token, onUnauthorized }) {
           <CameraSettings token={token} cameras={cameras} canEdit={canEdit} onChanged={loadCameras} />
           <NotificationSettings token={token} aiActive={aiStatus === "on"} />
           <BackupSettings token={token} />
+          <PrivacySettings token={token} />
         </div>
 
         {/* RIGHT COLUMN — alert list fixed to viewport height, scrolls inside */}

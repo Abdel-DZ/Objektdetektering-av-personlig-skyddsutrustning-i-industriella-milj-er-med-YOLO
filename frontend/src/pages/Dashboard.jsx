@@ -13,6 +13,7 @@ import { LineChart } from "../components/LineChart";
 import { DonutChart } from "../components/DonutChart";
 import { getIncidentStats } from "../../api/stats";
 import { listCameras } from "../../api/cameras";
+import { TrendPanel } from "../components/TrendPanel";
 
 export function DashboardPage() {
   // ------------------------------------------------------------
@@ -347,6 +348,9 @@ export function DashboardPage() {
           />
         </div>
       </div>
+
+      {/* LONG-TERM TREND (months) */}
+      <TrendPanel cameraId={cameraId} />
 
       {/* BOTTOM ROW */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 28 }}>

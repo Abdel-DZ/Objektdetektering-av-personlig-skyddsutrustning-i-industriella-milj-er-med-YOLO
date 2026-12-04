@@ -18,3 +18,17 @@ export async function getIncidentStats(token, cameraId) {
     if (!res.ok) throw new Error("Failed to fetch incident stats");
     return res.json();
 }
+
+// ------------------------------------------------------------
+// Trend per month (anonymous totals): { months: [{ month: "2026-01",
+//   persons_without_ppe, periods, by_item: { helmet: n }, incidents,
+//   compliance_pct | null }] }
+// ------------------------------------------------------------
+export async function getTrend(token, months = 12, cameraId) {
+    const query = `?months=${months}` + (cameraId ? `&camera_id=${cameraId}` : "");
+    const res = await fetch(`${API_URL}/incidents/trend${query}`, {
+        headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!res.ok) throw new Error("Failed to fetch trend");
+    return res.json();
+}

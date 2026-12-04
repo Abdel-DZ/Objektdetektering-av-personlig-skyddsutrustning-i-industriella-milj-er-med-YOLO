@@ -101,6 +101,25 @@ def get_person_log(day: Optional[str] = None):
 
 
 # ------------------------------------------------------------
+# LONG-TERM TREND: one row per month (anonymous totals, see
+# engine/retention.py), e.g. is the number of people without PPE going down?
+# ------------------------------------------------------------
+@router.get("/trend")
+def get_trend(months: int = 12, camera_id: Optional[int] = None):
+    try:
+        from infrastructure.persistence.db import get_db
+        from engine.retention import trend
+        months = max(1, min(60, months))
+        db = next(get_db())
+        try:
+            return {"months": trend(db, months, camera_id)}
+        finally:
+            db.close()
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
+# ------------------------------------------------------------
 # GET AGGREGATED STATS FOR LAST 7 DAYS
 # Used by dashboard for charts and KPI cards
 # ------------------------------------------------------------
