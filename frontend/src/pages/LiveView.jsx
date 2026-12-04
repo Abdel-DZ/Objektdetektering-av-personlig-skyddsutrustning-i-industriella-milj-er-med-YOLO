@@ -47,6 +47,17 @@ export function LiveViewPage({ token, onUnauthorized }) {
       if (data.alerts)
         setAlerts((prev) => [...data.alerts, ...prev].slice(0, 100));
 
+      // Claude's answer arrives later: put it on the alarm of that period
+      if (data.ai_reviews?.length)
+        setAlerts((prev) =>
+          prev.map((a) => {
+            const r = data.ai_reviews.find(
+              (x) => a.period_key != null && x.period_key === a.period_key
+            );
+            return r ? { ...a, ai_verdict: r.verdict, ai_reason: r.reason } : a;
+          })
+        );
+
       // ------------------------------------------------------------
       // RECEIVE ACTIVE PPE PROFILE FROM BACKEND
       // ------------------------------------------------------------

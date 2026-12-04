@@ -74,6 +74,8 @@ def get_person_log(day: Optional[str] = None):
                 "started_at": r.started_at.isoformat() if r.started_at else None,
                 "ended_at": r.ended_at.isoformat() if r.ended_at else None,
                 "ended_by": r.ended_by,          # None = still open
+                "ai_verdict": r.ai_verdict,      # None = not reviewed
+                "ai_reason": r.ai_reason,
                 "duration_seconds": seconds,
             })
         return {

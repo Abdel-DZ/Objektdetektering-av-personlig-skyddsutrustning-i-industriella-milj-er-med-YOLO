@@ -30,3 +30,8 @@ class PersonCompliance(Base):
 
     # "compliant" (seen wearing everything) or "day_end"
     ended_by = Column(String, nullable=True)
+
+    # AI review (engine/ai_review.py): confirmed / rejected / unsure /
+    # error; empty = not reviewed (AI off, no key, or hourly cap reached)
+    ai_verdict = Column(String, nullable=True)
+    ai_reason = Column(String, nullable=True)

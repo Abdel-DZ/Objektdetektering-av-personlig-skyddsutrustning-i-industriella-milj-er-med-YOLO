@@ -36,6 +36,14 @@ class PersonComplianceRepository:
         row.missing = ",".join(missing)
         self.db.commit()
 
+    def set_ai_result(self, record_id, verdict, reason) -> None:
+        row = self.db.get(PersonCompliance, record_id)
+        if row is None:
+            return
+        row.ai_verdict = verdict
+        row.ai_reason = reason
+        self.db.commit()
+
     def close_all_open(self, ended_by="restart") -> int:
         """
         Periods left open by a backend restart cannot be continued (the

@@ -28,6 +28,7 @@ class ComplianceLog:
         self.repo = repo          # optional storage, see PersonComplianceRepository
         self.now_fn = now_fn
         self.day = None
+        self._seq = 0             # unique period key (links alarms, AI reviews)
         self._reset(self.now_fn().date())
 
     def _reset(self, day):
@@ -74,10 +75,12 @@ class ComplianceLog:
                 self.streak[pid] = 0
                 period = self.open.get(pid)
                 if period is None:
-                    period = {"person_id": pid, "day": self.day.isoformat(),
+                    self._seq += 1
+                    period = {"key": self._seq, "person_id": pid, "day": self.day.isoformat(),
                               "missing": missing, "started_at": now,
                               "last_violation_at": now, "ended_at": None,
-                              "ended_by": None, "record_id": None}
+                              "ended_by": None, "record_id": None,
+                              "ai_verdict": None, "ai_reason": None}
                     if self.repo is not None:
                         period["record_id"] = self.repo.open(period)
                     self.open[pid] = period

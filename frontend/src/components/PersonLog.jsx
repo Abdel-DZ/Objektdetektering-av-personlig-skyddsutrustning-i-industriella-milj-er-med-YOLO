@@ -10,6 +10,9 @@
 import React, { useEffect, useState } from "react";
 import { S } from "./Styles";
 import { getPersonLog } from "../../api/incidents";
+import { AI_BADGE } from "./liveview/AlertList";
+
+const aiLabel = (v) => (v ? AI_BADGE[v]?.label || v : "");
 
 const today = () => new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD
 
@@ -57,7 +60,7 @@ export function PersonLog() {
   const openNow = rows.filter((r) => r.ended_by == null).length;
 
   function exportCSV() {
-    const header = "Dag,Person,Saknas,Från,Till,Varaktighet (min),Status\n";
+    const header = "Dag,Person,Saknas,Från,Till,Varaktighet (min),Status,AI-kontroll,AI-motivering\n";
     const body = rows
       .map((r) =>
         [
@@ -68,6 +71,8 @@ export function PersonLog() {
           hhmm(r.ended_at),
           r.duration_seconds != null ? Math.round(r.duration_seconds / 60) : "",
           (STATUS[r.ended_by] || STATUS.null).label,
+          aiLabel(r.ai_verdict),
+          `"${(r.ai_reason || "").replace(/"/g, "'")}"`,
         ].join(","),
       )
       .join("\n");
@@ -122,7 +127,7 @@ export function PersonLog() {
           <table style={S.table}>
             <thead>
               <tr>
-                {["Person", "Saknas", "Från", "Till", "Varaktighet", "Status"].map((h) => (
+                {["Person", "Saknas", "Från", "Till", "Varaktighet", "Status", "AI-kontroll"].map((h) => (
                   <th key={h} style={S.th}>
                     {h}
                   </th>
@@ -152,12 +157,18 @@ export function PersonLog() {
                         : duration(r.duration_seconds)}
                     </td>
                     <td style={{ ...S.td, color: status.color }}>{status.label}</td>
+                    <td style={{ ...S.td, fontSize: 12, color: AI_BADGE[r.ai_verdict]?.color || "#4B5563" }}>
+                      {aiLabel(r.ai_verdict) || "—"}
+                      {r.ai_reason && (
+                        <div style={{ color: "#6B7280", fontSize: 11, marginTop: 2 }}>{r.ai_reason}</div>
+                      )}
+                    </td>
                   </tr>
                 );
               })}
               {!rows.length && (
                 <tr>
-                  <td colSpan={6} style={{ ...S.td, textAlign: "center", color: "#374151", padding: 32 }}>
+                  <td colSpan={7} style={{ ...S.td, textAlign: "center", color: "#374151", padding: 32 }}>
                     {data ? "Ingen saknade skyddsutrustning denna dag" : "Laddar..."}
                   </td>
                 </tr>

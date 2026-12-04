@@ -10,4 +10,5 @@ passlib==1.7.4
 bcrypt==4.0.1          # passlib 1.7 breaks with bcrypt >= 4.1
 python-multipart==0.0.20
 numpy>=1.26
+anthropic>=2.0          # AI review of alarms (engine/ai_review.py), optional
 # psycopg2-binary      # uncomment when DATABASE_URL points to PostgreSQL

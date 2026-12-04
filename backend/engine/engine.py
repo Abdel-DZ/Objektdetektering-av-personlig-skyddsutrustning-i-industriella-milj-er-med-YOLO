@@ -24,9 +24,11 @@ from .objects import match_objects
 from .frame_state import build_frame_state
 from .alerts import evaluate_all_alerts
 from .ppe import check_ppe_for_person
-from .settings import load_active_profile, get_detection_settings, get_alert_settings
+from .settings import (load_active_profile, get_detection_settings, get_alert_settings,
+                       get_ai_review_settings)
 from .temporal import AlertDebouncer
 from .person_log import ComplianceLog, format_period
+from .ai_review import AlarmReviewer, crop_person
 
 logger = logging.getLogger(__name__)
 
@@ -201,6 +203,60 @@ def get_person_log():
     return _person_log
 
 
+# ------------------------------------------------------------
+# AI REVIEW — Claude checks one crop per new PPE period (ai_review.py)
+# ------------------------------------------------------------
+_reviewer = None
+_periods_by_key = {}   # period key -> period dict, waiting for a review
+
+
+def get_reviewer() -> AlarmReviewer:
+    global _reviewer
+    cfg = get_ai_review_settings()
+    if _reviewer is None:
+        _reviewer = AlarmReviewer(cfg["enabled"], cfg["model"], cfg["max_per_hour"])
+    else:
+        _reviewer.configure(cfg["enabled"], cfg["model"], cfg["max_per_hour"])
+    return _reviewer
+
+
+def _review_new_periods(log_events, persons, frame):
+    """Send a crop of each person whose PPE period just started."""
+    reviewer = get_reviewer()
+    boxes = {str(p["id"]): (p["x"], p["y"], p["w"], p["h"]) for p in persons}
+    for ev in log_events:
+        if ev["event"] != "violation_started":
+            continue
+        period = ev["period"]
+        box = boxes.get(str(ev["person_id"]))
+        jpeg = crop_person(frame, box) if box else None
+        state = reviewer.submit(period["key"], jpeg, period["missing"])
+        if state == "queued":
+            period["ai_verdict"] = "pending"
+            _periods_by_key[period["key"]] = period
+
+
+def _collect_reviews(person_log):
+    """Finished reviews -> stored on the period (memory + database)."""
+    if _reviewer is None:
+        return []
+    out = []
+    for r in _reviewer.drain():
+        period = _periods_by_key.pop(r["key"], None)
+        if period is None:
+            continue
+        period["ai_verdict"], period["ai_reason"] = r["verdict"], r["reason"]
+        repo = getattr(person_log, "repo", None)
+        if repo is not None and period.get("record_id") is not None:
+            try:
+                repo.set_ai_result(period["record_id"], r["verdict"], r["reason"])
+            except Exception as e:
+                logger.error(f"Failed to store AI review: {e}")
+        out.append({"period_key": r["key"], "person_id": str(period["person_id"]),
+                    "verdict": r["verdict"], "reason": r["reason"]})
+    return out
+
+
 def apply_live_settings():
     """Apply changed detection settings to the running live pipeline."""
     if _live_yolo is not None:
@@ -347,6 +403,14 @@ def _get_live_frame_locked():
         except Exception as e:
             logger.error(f"Person log error: {e}")
 
+    # AI review: send new periods, collect finished answers
+    ai_reviews = []
+    try:
+        _review_new_periods(log_events, persons, frame)
+        ai_reviews = _collect_reviews(person_log)
+    except Exception as e:
+        logger.error(f"AI review error: {e}")
+
     def _ppe_period_open(pid) -> bool:
         try:
             return person_log is not None and person_log.is_open(int(pid))
@@ -402,6 +466,8 @@ def _get_live_frame_locked():
                     "description": f"Person {pid} missing: {', '.join(p['missing'])} "
                                    f"since {p['started_at'].strftime('%H:%M')}",
                     "frame_id": frame_counter,
+                    "period_key": p["key"],
+                    "ai_verdict": p.get("ai_verdict"),
                 })
             elif ev["event"] == "compliance_restored":
                 new_alerts.append({
@@ -490,6 +556,8 @@ def _get_live_frame_locked():
             "timestamp": float(time.time() * 1000),
             "frame_id": int(frame_counter),
             "person_id": str(alert.get("person_id", "unknown")),
+            "period_key": alert.get("period_key"),
+            "ai_verdict": alert.get("ai_verdict"),
         })
 
     # Use YOLO annotated frame
@@ -514,4 +582,6 @@ def _get_live_frame_locked():
         "fps": round(fps, 1),
         "alerts": formatted_alerts,
         "ppe_profile": active_profile,
+        "ai_reviews": ai_reviews,
+        "ai_status": get_reviewer().status(),
     }

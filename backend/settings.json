@@ -71,5 +71,10 @@
         "pixels_per_meter": null,
         "machine_critical_m": 2.0,
         "machine_danger_m": 5.0
+    },
+    "AI_REVIEW": {
+        "enabled": false,
+        "model": "claude-haiku-5-5",
+        "max_per_hour": 200
     }
 }

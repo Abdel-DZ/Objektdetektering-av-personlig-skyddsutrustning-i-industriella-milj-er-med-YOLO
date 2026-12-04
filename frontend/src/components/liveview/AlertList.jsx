@@ -8,6 +8,15 @@
 import React from "react";
 import { SEV_COLOR } from "../../components/Styles";
 
+// Claude's verdict on a PPE alarm (backend/engine/ai_review.py)
+export const AI_BADGE = {
+  pending: { label: "AI granskar…", color: "#9CA3AF" },
+  confirmed: { label: "✓ Bekräftat av AI", color: "#F59E0B" },
+  rejected: { label: "✗ Avfärdat av AI", color: "#22C55E" },
+  unsure: { label: "? AI osäker", color: "#9CA3AF" },
+  error: { label: "AI-fel", color: "#EF4444" },
+};
+
 export default function AlertList({ alerts }) {
   // Count critical alerts
   const criticalCount = alerts.filter((a) => a.severity === "critical").length;
@@ -119,6 +128,21 @@ export default function AlertList({ alerts }) {
             <div style={{ fontSize: 12, color: "#D1D5DB", lineHeight: 1.4 }}>
               {alert.description}
             </div>
+
+            {/* AI review (Claude) */}
+            {alert.ai_verdict && AI_BADGE[alert.ai_verdict] && (
+              <div
+                title={alert.ai_reason || ""}
+                style={{
+                  marginTop: 4,
+                  fontSize: 11,
+                  color: AI_BADGE[alert.ai_verdict].color,
+                }}
+              >
+                {AI_BADGE[alert.ai_verdict].label}
+                {alert.ai_reason ? ` — ${alert.ai_reason}` : ""}
+              </div>
+            )}
 
             {/* Frame + person */}
             <div style={{ fontSize: 10, color: "#4B5563", marginTop: 3 }}>

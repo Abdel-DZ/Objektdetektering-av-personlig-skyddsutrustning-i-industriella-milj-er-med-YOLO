@@ -35,6 +35,8 @@ class DetectionSettingsRequest(BaseModel):
     sahi_enabled: Optional[bool] = None
     reid_enabled: Optional[bool] = None
     reid_match_threshold: Optional[float] = Field(None, ge=0.5, le=0.99)
+    ai_enabled: Optional[bool] = None
+    ai_max_per_hour: Optional[int] = Field(None, ge=1, le=5000)
 
 
 @router.websocket("/ws")
@@ -141,7 +143,18 @@ def _settings_path():
 
 
 def _detection_view(det, user):
+    from engine.settings import get_ai_review_settings
+    from engine.ai_review import AlarmReviewer
+    from engine.engine import get_reviewer
+    ai = get_ai_review_settings()
+    reviewer = get_reviewer()
     return {
+        "ai_enabled": bool(ai["enabled"]),
+        "ai_model": ai["model"],
+        "ai_max_per_hour": int(ai["max_per_hour"]),
+        "ai_used_last_hour": reviewer.limit.used(),
+        "ai_key_present": AlarmReviewer.key_present(),
+        "ai_last_error": reviewer.last_error,
         "sahi_enabled": bool(det["sahi"].get("enabled")),
         "reid_enabled": bool(det["reid"].get("enabled")),
         "reid_match_threshold": float(det["reid"].get("match_threshold", 0.95)),
@@ -173,6 +186,11 @@ async def update_detection_settings(
             reid["enabled"] = request.reid_enabled
         if request.reid_match_threshold is not None:
             reid["match_threshold"] = round(request.reid_match_threshold, 2)
+        ai = settings.setdefault("AI_REVIEW", {})
+        if request.ai_enabled is not None:
+            ai["enabled"] = request.ai_enabled
+        if request.ai_max_per_hour is not None:
+            ai["max_per_hour"] = request.ai_max_per_hour
 
         with open(_settings_path(), "w", encoding="utf-8") as f:
             json.dump(settings, f, indent=4, ensure_ascii=False)

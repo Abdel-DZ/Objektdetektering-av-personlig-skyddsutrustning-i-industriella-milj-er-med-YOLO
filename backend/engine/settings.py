@@ -31,6 +31,14 @@ DEFAULT_DETECTION = {
     "reid": {"enabled": True, "match_threshold": 0.95, "min_gap_seconds": 0.5},
 }
 
+# Claude checks each new PPE alarm on a crop of the person (engine/ai_review.py).
+# Needs ANTHROPIC_API_KEY (e.g. in backend/.env). Off until switched on.
+DEFAULT_AI_REVIEW = {
+    "enabled": False,
+    "model": "claude-haiku-5-5",
+    "max_per_hour": 200,   # hard cap on calls, protects the bill
+}
+
 DEFAULT_ALERTS = {
     "min_frames": 5,           # frames in a row before a warning/danger alert
     "critical_min_frames": 2,  # faster for critical (machine danger zone)
@@ -94,6 +102,11 @@ def get_detection_settings() -> dict:
     det["sahi"] = {**DEFAULT_DETECTION["sahi"], **(det.get("sahi") or {})}
     det["reid"] = {**DEFAULT_DETECTION["reid"], **(det.get("reid") or {})}
     return det
+
+
+def get_ai_review_settings() -> dict:
+    """AI review of alarms: enabled, model, max_per_hour."""
+    return {**DEFAULT_AI_REVIEW, **get_settings().get("AI_REVIEW", {})}
 
 
 def get_alert_settings() -> dict:

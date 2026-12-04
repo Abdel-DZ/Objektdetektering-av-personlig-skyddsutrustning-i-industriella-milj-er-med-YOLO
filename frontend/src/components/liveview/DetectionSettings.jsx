@@ -16,15 +16,27 @@ import { getDetectionSettings, saveDetectionSettings } from "../../../api/settin
 export function DetectionSettings({ token, onUnauthorized }) {
   const [cfg, setCfg] = useState(null);
   const [threshold, setThreshold] = useState(0.95);
+  const [maxPerHour, setMaxPerHour] = useState(200);
   const [msg, setMsg] = useState(null);
 
   useEffect(() => {
-    getDetectionSettings(token)
-      .then((c) => {
-        setCfg(c);
-        setThreshold(c.reid_match_threshold);
-      })
-      .catch((e) => setMsg(e.message));
+    const load = () =>
+      getDetectionSettings(token)
+        .then((c) => {
+          setCfg(c);
+          setThreshold(c.reid_match_threshold);
+          setMaxPerHour(c.ai_max_per_hour);
+        })
+        .catch((e) => setMsg(e.message));
+    load();
+    // AI usage and errors change while the camera runs
+    const timer = setInterval(() => {
+      getDetectionSettings(token)
+        .then((c) => setCfg((old) => ({ ...old, ai_used_last_hour: c.ai_used_last_hour,
+                                         ai_last_error: c.ai_last_error, ai_key_present: c.ai_key_present })))
+        .catch(() => {});
+    }, 30000);
+    return () => clearInterval(timer);
   }, [token]);
 
   async function save(changes) {
@@ -32,6 +44,7 @@ export function DetectionSettings({ token, onUnauthorized }) {
       const c = await saveDetectionSettings(token, changes);
       setCfg(c);
       setThreshold(c.reid_match_threshold);
+      setMaxPerHour(c.ai_max_per_hour);
       setMsg("Sparat");
       setTimeout(() => setMsg(null), 2000);
     } catch (e) {
@@ -99,6 +112,49 @@ export function DetectionSettings({ token, onUnauthorized }) {
         <div style={{ ...hint, marginLeft: 0, marginTop: -8 }}>
           Högre = striktare (färre ihopblandningar, men en återvändande person får oftare nytt nummer).
         </div>
+
+        <div style={{ borderTop: "1px solid #2A2E36", paddingTop: 12 }}>
+          <label style={row}>
+            <input
+              type="checkbox"
+              checked={cfg.ai_enabled}
+              disabled={disabled}
+              onChange={(e) => save({ ai_enabled: e.target.checked })}
+            />
+            AI-kontroll av larm (Claude)
+          </label>
+          <div style={hint}>
+            Skickar en bild av personen per nytt larm. Claude bekräftar eller avfärdar (t.ex. keps ≠ hjälm).
+          </div>
+        </div>
+
+        <div style={{ ...row, opacity: cfg.ai_enabled ? 1 : 0.4 }}>
+          <span style={{ width: 120 }}>Max per timme</span>
+          <input
+            type="number"
+            min="1"
+            max="5000"
+            value={maxPerHour}
+            disabled={disabled || !cfg.ai_enabled}
+            onChange={(e) => setMaxPerHour(e.target.value)}
+            onBlur={() => {
+              const n = Math.min(5000, Math.max(1, parseInt(maxPerHour, 10) || 1));
+              setMaxPerHour(n);
+              if (n !== cfg.ai_max_per_hour) save({ ai_max_per_hour: n });
+            }}
+            style={{ ...S.input, width: 80, padding: "4px 8px" }}
+          />
+          <span style={{ color: "#6B7280" }}>använt senaste timmen: {cfg.ai_used_last_hour}</span>
+        </div>
+
+        {cfg.ai_enabled && !cfg.ai_key_present && (
+          <div style={{ ...hint, marginLeft: 0, color: "#F59E0B" }}>
+            Ingen API-nyckel: lägg ANTHROPIC_API_KEY i backend/.env och starta om backend. Larmen fungerar som vanligt utan AI.
+          </div>
+        )}
+        {cfg.ai_enabled && cfg.ai_last_error && (
+          <div style={{ ...hint, marginLeft: 0, color: "#EF4444" }}>Senaste fel: {cfg.ai_last_error}</div>
+        )}
 
         {disabled && <div style={{ ...hint, marginLeft: 0 }}>Endast admin/manager kan ändra.</div>}
       </div>

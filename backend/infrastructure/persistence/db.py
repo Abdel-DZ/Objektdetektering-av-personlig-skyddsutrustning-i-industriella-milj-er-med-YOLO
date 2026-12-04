@@ -43,3 +43,10 @@ def ensure_schema():
                 conn.execute(text(
                     "ALTER TABLE users ADD COLUMN role VARCHAR NOT NULL DEFAULT 'operator'"
                 ))
+    # AI review columns on the per-person log
+    if "person_compliance" in insp.get_table_names():
+        cols = {c["name"] for c in insp.get_columns("person_compliance")}
+        with engine.begin() as conn:
+            for col in ("ai_verdict", "ai_reason"):
+                if col not in cols:
+                    conn.execute(text(f"ALTER TABLE person_compliance ADD COLUMN {col} VARCHAR"))
