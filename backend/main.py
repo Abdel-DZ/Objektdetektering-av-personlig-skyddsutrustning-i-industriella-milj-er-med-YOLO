@@ -27,6 +27,7 @@ from api.events_api import router as events_router
 from api.liveview_api import router as liveview_router
 from api.engine_api import router as engine_router
 from api.incident_api import router as incident_router
+from api.notification_api import router as notification_router
 # DISABLED: realtime_api conflicts with liveview_api on ws://realtime/ws
 # from api.realtime_api import router as realtime_router
 
@@ -40,6 +41,7 @@ from domain.entities.alerts import Alert
 from domain.entities.events import Event
 from domain.entities.incident import Incident
 from domain.entities.person_compliance import PersonCompliance  # noqa: F401 (creates table)
+from domain.entities.notification_settings import NotificationSettings  # noqa: F401
 
 Base.metadata.create_all(bind=engine)
 ensure_schema()
@@ -70,6 +72,7 @@ app.include_router(events_router)
 app.include_router(liveview_router)
 app.include_router(engine_router)
 app.include_router(incident_router)
+app.include_router(notification_router)
 # DISABLED: app.include_router(realtime_router)
 
 

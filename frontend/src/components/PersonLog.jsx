@@ -10,9 +10,10 @@
 import React, { useEffect, useState } from "react";
 import { S } from "./Styles";
 import { getPersonLog } from "../../api/incidents";
-import { AI_BADGE } from "./liveview/AlertList";
+import { AI_BADGE, NOTIFY_BADGE } from "./liveview/AlertList";
 
 const aiLabel = (v) => (v ? AI_BADGE[v]?.label || v : "");
+const notifyLabel = (v) => (v ? (NOTIFY_BADGE[v]?.label || v).replace("✉ ", "") : "");
 
 const today = () => new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD
 
@@ -60,7 +61,7 @@ export function PersonLog() {
   const openNow = rows.filter((r) => r.ended_by == null).length;
 
   function exportCSV() {
-    const header = "Dag,Person,Saknas,Från,Till,Varaktighet (min),Status,AI-kontroll,AI-motivering\n";
+    const header = "Dag,Person,Saknas,Från,Till,Varaktighet (min),Status,AI-kontroll,AI-motivering,Avisering\n";
     const body = rows
       .map((r) =>
         [
@@ -73,6 +74,7 @@ export function PersonLog() {
           (STATUS[r.ended_by] || STATUS.null).label,
           aiLabel(r.ai_verdict),
           `"${(r.ai_reason || "").replace(/"/g, "'")}"`,
+          `"${[notifyLabel(r.notify_status), r.notify_detail].filter(Boolean).join(" ")}"`,
         ].join(","),
       )
       .join("\n");
@@ -127,7 +129,7 @@ export function PersonLog() {
           <table style={S.table}>
             <thead>
               <tr>
-                {["Person", "Saknas", "Från", "Till", "Varaktighet", "Status", "AI-kontroll"].map((h) => (
+                {["Person", "Saknas", "Från", "Till", "Varaktighet", "Status", "AI-kontroll", "Avisering"].map((h) => (
                   <th key={h} style={S.th}>
                     {h}
                   </th>
@@ -163,12 +165,18 @@ export function PersonLog() {
                         <div style={{ color: "#6B7280", fontSize: 11, marginTop: 2 }}>{r.ai_reason}</div>
                       )}
                     </td>
+                    <td style={{ ...S.td, fontSize: 12, color: NOTIFY_BADGE[r.notify_status]?.color || "#4B5563" }}>
+                      {notifyLabel(r.notify_status) || "—"}
+                      {r.notify_detail && (
+                        <div style={{ color: "#6B7280", fontSize: 11, marginTop: 2 }}>{r.notify_detail}</div>
+                      )}
+                    </td>
                   </tr>
                 );
               })}
               {!rows.length && (
                 <tr>
-                  <td colSpan={7} style={{ ...S.td, textAlign: "center", color: "#374151", padding: 32 }}>
+                  <td colSpan={8} style={{ ...S.td, textAlign: "center", color: "#374151", padding: 32 }}>
                     {data ? "Ingen saknade skyddsutrustning denna dag" : "Laddar..."}
                   </td>
                 </tr>

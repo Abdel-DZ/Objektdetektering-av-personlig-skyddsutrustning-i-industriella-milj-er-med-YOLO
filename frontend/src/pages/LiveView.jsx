@@ -10,6 +10,7 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { S } from "../components/Styles";
 import { CameraFeed, AlertList, LiveStats } from "../components/liveview";
 import { DetectionSettings } from "../components/liveview/DetectionSettings";
+import { NotificationSettings } from "../components/liveview/NotificationSettings";
 import { API_URL, WS_URL } from "../../api/config";
 
 export function LiveViewPage({ token, onUnauthorized }) {
@@ -24,6 +25,7 @@ export function LiveViewPage({ token, onUnauthorized }) {
   const [persons, setPersons] = useState([]);
   const [alerts, setAlerts] = useState([]);
   const [ppeProfile, setPpeProfile] = useState(null);
+  const [aiStatus, setAiStatus] = useState("off");
 
   useEffect(() => {
     // Browsers can't send headers on a WebSocket, so the JWT goes in the URL
@@ -57,6 +59,18 @@ export function LiveViewPage({ token, onUnauthorized }) {
             return r ? { ...a, ai_verdict: r.verdict, ai_reason: r.reason } : a;
           })
         );
+
+      // E-mail / Teams result arrives later too
+      if (data.notifications?.length)
+        setAlerts((prev) =>
+          prev.map((a) => {
+            const n = data.notifications.find(
+              (x) => a.period_key != null && x.period_key === a.period_key
+            );
+            return n ? { ...a, notify_status: n.status, notify_detail: n.detail } : a;
+          })
+        );
+      if (data.ai_status) setAiStatus(data.ai_status);
 
       // ------------------------------------------------------------
       // RECEIVE ACTIVE PPE PROFILE FROM BACKEND
@@ -271,6 +285,7 @@ export function LiveViewPage({ token, onUnauthorized }) {
             token={token}
             onUnauthorized={() => onUnauthorizedRef.current?.()}
           />
+          <NotificationSettings token={token} aiActive={aiStatus === "on"} />
         </div>
 
         {/* RIGHT COLUMN — alert list fixed to viewport height, scrolls inside */}

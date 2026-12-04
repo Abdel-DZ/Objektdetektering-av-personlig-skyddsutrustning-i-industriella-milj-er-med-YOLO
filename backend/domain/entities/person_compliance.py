@@ -35,3 +35,8 @@ class PersonCompliance(Base):
     # error; empty = not reviewed (AI off, no key, or hourly cap reached)
     ai_verdict = Column(String, nullable=True)
     ai_reason = Column(String, nullable=True)
+
+    # Notification (engine/notify.py): "sent" / "failed"; empty = none sent
+    notify_status = Column(String, nullable=True)
+    notify_detail = Column(String, nullable=True)   # e.g. "email ok, teams fel"
+    notified_at = Column(DateTime, nullable=True)

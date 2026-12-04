@@ -17,6 +17,13 @@ export const AI_BADGE = {
   error: { label: "AI-fel", color: "#EF4444" },
 };
 
+// E-mail / Teams notification of a PPE alarm (backend/engine/notify.py)
+export const NOTIFY_BADGE = {
+  pending: { label: "✉ Aviserar…", color: "#9CA3AF" },
+  sent: { label: "✉ Aviserad", color: "#60A5FA" },
+  failed: { label: "✉ Avisering misslyckades", color: "#EF4444" },
+};
+
 export default function AlertList({ alerts }) {
   // Count critical alerts
   const criticalCount = alerts.filter((a) => a.severity === "critical").length;
@@ -141,6 +148,17 @@ export default function AlertList({ alerts }) {
               >
                 {AI_BADGE[alert.ai_verdict].label}
                 {alert.ai_reason ? ` — ${alert.ai_reason}` : ""}
+              </div>
+            )}
+
+            {/* E-mail / Teams notification */}
+            {alert.notify_status && NOTIFY_BADGE[alert.notify_status] && (
+              <div
+                title={alert.notify_detail || ""}
+                style={{ marginTop: 3, fontSize: 11, color: NOTIFY_BADGE[alert.notify_status].color }}
+              >
+                {NOTIFY_BADGE[alert.notify_status].label}
+                {alert.notify_detail ? ` (${alert.notify_detail})` : ""}
               </div>
             )}
 

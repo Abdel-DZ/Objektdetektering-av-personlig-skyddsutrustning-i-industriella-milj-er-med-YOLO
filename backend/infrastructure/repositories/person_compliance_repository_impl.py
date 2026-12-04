@@ -44,6 +44,15 @@ class PersonComplianceRepository:
         row.ai_reason = reason
         self.db.commit()
 
+    def set_notified(self, record_id, status, detail, when) -> None:
+        row = self.db.get(PersonCompliance, record_id)
+        if row is None:
+            return
+        row.notify_status = status
+        row.notify_detail = detail
+        row.notified_at = when
+        self.db.commit()
+
     def close_all_open(self, ended_by="restart") -> int:
         """
         Periods left open by a backend restart cannot be continued (the

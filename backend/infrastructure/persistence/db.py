@@ -47,6 +47,8 @@ def ensure_schema():
     if "person_compliance" in insp.get_table_names():
         cols = {c["name"] for c in insp.get_columns("person_compliance")}
         with engine.begin() as conn:
-            for col in ("ai_verdict", "ai_reason"):
+            for col, kind in (("ai_verdict", "VARCHAR"), ("ai_reason", "VARCHAR"),
+                              ("notify_status", "VARCHAR"), ("notify_detail", "VARCHAR"),
+                              ("notified_at", "DATETIME")):
                 if col not in cols:
-                    conn.execute(text(f"ALTER TABLE person_compliance ADD COLUMN {col} VARCHAR"))
+                    conn.execute(text(f"ALTER TABLE person_compliance ADD COLUMN {col} {kind}"))

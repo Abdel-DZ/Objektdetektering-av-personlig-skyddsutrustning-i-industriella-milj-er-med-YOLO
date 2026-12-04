@@ -29,6 +29,7 @@ from .settings import (load_active_profile, get_detection_settings, get_alert_se
 from .temporal import AlertDebouncer
 from .person_log import ComplianceLog, format_period
 from .ai_review import AlarmReviewer, crop_person
+from .notify import Notifier
 
 logger = logging.getLogger(__name__)
 
@@ -234,6 +235,8 @@ def _review_new_periods(log_events, persons, frame):
         if state == "queued":
             period["ai_verdict"] = "pending"
             _periods_by_key[period["key"]] = period
+        else:
+            _notify(period)  # no AI answer coming: decide now
 
 
 def _collect_reviews(person_log):
@@ -254,6 +257,68 @@ def _collect_reviews(person_log):
                 logger.error(f"Failed to store AI review: {e}")
         out.append({"period_key": r["key"], "person_id": str(period["person_id"]),
                     "verdict": r["verdict"], "reason": r["reason"]})
+        _notify(period)
+    return out
+
+
+# ------------------------------------------------------------
+# NOTIFICATIONS — e-mail / Teams once per period (notify.py)
+# Settings live in the database; the API calls reload_notifier()
+# after a change.
+# ------------------------------------------------------------
+_notifier = None
+_notify_by_key = {}   # period key -> period dict, waiting for the send result
+
+
+def reload_notifier():
+    from infrastructure.persistence.db import SessionLocal
+    from infrastructure.repositories.notification_settings_repository_impl import (
+        NotificationSettingsRepository)
+    db = SessionLocal()
+    try:
+        get_notifier(load=False).configure(NotificationSettingsRepository(db).get())
+    finally:
+        db.close()
+
+
+def get_notifier(load=True) -> Notifier:
+    global _notifier
+    if _notifier is None:
+        _notifier = Notifier()
+        if load:
+            try:
+                reload_notifier()
+            except Exception as e:
+                logger.error(f"Could not load notification settings: {e}")
+    return _notifier
+
+
+def _notify(period):
+    alarm = {"person_id": period["person_id"], "missing": list(period["missing"]),
+             "started_at": period["started_at"], "ai_verdict": period.get("ai_verdict"),
+             "ai_reason": period.get("ai_reason")}
+    if get_notifier().submit(period["key"], alarm) == "queued":
+        period["notify_status"] = "pending"
+        _notify_by_key[period["key"]] = period
+
+
+def _collect_notifications(person_log):
+    """Finished sends -> stored on the period (memory + database)."""
+    if _notifier is None:
+        return []
+    out = []
+    for r in _notifier.drain():
+        period = _notify_by_key.pop(r["key"], None)
+        if period is None:
+            continue
+        period["notify_status"] = r["status"]
+        repo = getattr(person_log, "repo", None)
+        if repo is not None and period.get("record_id") is not None:
+            try:
+                repo.set_notified(period["record_id"], r["status"], r["detail"], datetime.now())
+            except Exception as e:
+                logger.error(f"Failed to store notification result: {e}")
+        out.append({"period_key": r["key"], "status": r["status"], "detail": r["detail"]})
     return out
 
 
@@ -410,6 +475,11 @@ def _get_live_frame_locked():
         ai_reviews = _collect_reviews(person_log)
     except Exception as e:
         logger.error(f"AI review error: {e}")
+    notifications = []
+    try:
+        notifications = _collect_notifications(person_log)
+    except Exception as e:
+        logger.error(f"Notification error: {e}")
 
     def _ppe_period_open(pid) -> bool:
         try:
@@ -468,6 +538,7 @@ def _get_live_frame_locked():
                     "frame_id": frame_counter,
                     "period_key": p["key"],
                     "ai_verdict": p.get("ai_verdict"),
+                    "notify_status": p.get("notify_status"),
                 })
             elif ev["event"] == "compliance_restored":
                 new_alerts.append({
@@ -558,6 +629,7 @@ def _get_live_frame_locked():
             "person_id": str(alert.get("person_id", "unknown")),
             "period_key": alert.get("period_key"),
             "ai_verdict": alert.get("ai_verdict"),
+            "notify_status": alert.get("notify_status"),
         })
 
     # Use YOLO annotated frame
@@ -583,5 +655,6 @@ def _get_live_frame_locked():
         "alerts": formatted_alerts,
         "ppe_profile": active_profile,
         "ai_reviews": ai_reviews,
+        "notifications": notifications,
         "ai_status": get_reviewer().status(),
     }

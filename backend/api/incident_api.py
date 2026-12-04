@@ -76,6 +76,8 @@ def get_person_log(day: Optional[str] = None):
                 "ended_by": r.ended_by,          # None = still open
                 "ai_verdict": r.ai_verdict,      # None = not reviewed
                 "ai_reason": r.ai_reason,
+                "notify_status": r.notify_status,   # None = no notification
+                "notify_detail": r.notify_detail,
                 "duration_seconds": seconds,
             })
         return {
