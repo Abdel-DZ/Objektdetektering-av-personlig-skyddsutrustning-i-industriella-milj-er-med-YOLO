@@ -23,6 +23,10 @@ DEFAULT_DETECTION = {
     "confidence": 0.3,
     "camera_source": 0,
     "device": "auto",  # "auto" (GPU if available), "gpu" or "cpu", see realtime/device.py
+    # Frames analysed per second and camera (0 = as many as possible).
+    # The GPU's total speed is shared by all cameras (RTX 3050: ~50 frames/s
+    # in total), so a cap leaves room for more cameras. 10/s is plenty for PPE.
+    "max_fps": 10,
     # Sliced inference for small / far-away objects (realtime/sahi.py).
     # ~5x slower: only for a GPU / Jetson. Uses its own confidence.
     "sahi": {"enabled": False, "grid": 2, "overlap": 0.2, "confidence": 0.4},

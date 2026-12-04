@@ -177,3 +177,60 @@ def test_frame_counts_per_camera():
         assert (row.total_frames, row.compliant_frames) == (1, 0)
     finally:
         db.close()
+
+
+class _FakeCap:
+    def __init__(self, fps=25, grab_time=0.0):
+        self.grabs, self.fps, self.grab_time = 0, fps, grab_time
+
+    def grab(self):
+        import time
+        time.sleep(self.grab_time)
+        self.grabs += 1
+        return True
+
+    def get(self, prop):
+        return self.fps
+
+
+def _throttled_worker(is_file, cap):
+    from types import SimpleNamespace
+    from engine.camera_worker import CameraWorker
+    w = CameraWorker(1, "A", "0")
+    w.is_file = is_file
+    w.camera = SimpleNamespace(cap=cap)
+    return w
+
+
+def test_frame_cap_live_camera(monkeypatch):
+    import time
+    import engine.camera_worker as cw
+    monkeypatch.setattr(cw, "get_detection_settings", lambda: {"max_fps": 10})
+    cap = _FakeCap(grab_time=0.01)   # camera delivers a frame every 10 ms
+    w = _throttled_worker(False, cap)
+    start = time.time()
+    w._throttle(start)
+    took = time.time() - start
+    assert 0.09 <= took < 0.2        # waits until 1/10 s has passed
+    assert cap.grabs >= 5            # and drops the frames it skips
+
+
+def test_frame_cap_video_file_keeps_speed(monkeypatch):
+    import time
+    import engine.camera_worker as cw
+    monkeypatch.setattr(cw, "get_detection_settings", lambda: {"max_fps": 5})
+    cap = _FakeCap(fps=25)
+    w = _throttled_worker(True, cap)
+    w._throttle(time.time())
+    assert cap.grabs == 4            # 25 fps video at 5/s: every 5th frame
+
+
+def test_no_cap(monkeypatch):
+    import time
+    import engine.camera_worker as cw
+    monkeypatch.setattr(cw, "get_detection_settings", lambda: {"max_fps": 0})
+    cap = _FakeCap()
+    w = _throttled_worker(False, cap)
+    start = time.time()
+    w._throttle(start)
+    assert cap.grabs == 0 and time.time() - start < 0.05

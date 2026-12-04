@@ -38,6 +38,7 @@ class DetectionSettingsRequest(BaseModel):
     ai_enabled: Optional[bool] = None
     ai_max_per_hour: Optional[int] = Field(None, ge=1, le=5000)
     device: Optional[Literal["auto", "gpu", "cpu"]] = None
+    max_fps: Optional[int] = Field(None, ge=0, le=60)   # 0 = no limit
 
 
 @router.websocket("/ws")
@@ -163,6 +164,7 @@ def _detection_view(det, user):
         "reid_enabled": bool(det["reid"].get("enabled")),
         "reid_match_threshold": float(det["reid"].get("match_threshold", 0.95)),
         "device": normalize(det.get("device")),
+        "max_fps": int(det.get("max_fps") or 0),
         "device_active": live_device_label(),
         "gpu_available": gpu_available(),
         "can_edit": (user.role or "").lower() in ("admin", "manager"),
@@ -195,6 +197,8 @@ async def update_detection_settings(
             reid["match_threshold"] = round(request.reid_match_threshold, 2)
         if request.device is not None:
             det["device"] = request.device
+        if request.max_fps is not None:
+            det["max_fps"] = request.max_fps
         ai = settings.setdefault("AI_REVIEW", {})
         if request.ai_enabled is not None:
             ai["enabled"] = request.ai_enabled

@@ -298,10 +298,12 @@ class CameraWorker:
             try:
                 if self.camera is None or not self.camera.cap.isOpened():
                     self._open()
+                started = time.time()
                 with self.lock:
                     ok = self._process_one()
                 if ok:
                     self.status, self.error = "running", None
+                    self._throttle(started)
                 elif self.is_file:
                     self.camera.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)   # test video: loop
                 else:
@@ -317,6 +319,25 @@ class CameraWorker:
 
         if self.camera is not None:
             self.camera.release()
+
+    def _throttle(self, started):
+        """Analyse at most max_fps frames per second on this camera."""
+        max_fps = float(get_detection_settings().get("max_fps") or 0)
+        if max_fps <= 0 or self.camera is None:
+            return
+        deadline = started + 1.0 / max_fps
+        cap = self.camera.cap
+        if self.is_file:
+            # Test video: skip frames so it still plays at normal speed
+            video_fps = cap.get(cv2.CAP_PROP_FPS) or 25
+            for _ in range(max(0, round(video_fps / max_fps) - 1)):
+                cap.grab()
+            self._stop.wait(max(0.0, deadline - time.time()))
+            return
+        # Live camera: throw away the frames we skip, so the next one is fresh
+        while time.time() < deadline and not self._stop.is_set():
+            if not cap.grab():
+                break
 
     def _make_person_log(self):
         repo = None

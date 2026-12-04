@@ -89,6 +89,26 @@ export function DetectionSettings({ token, onUnauthorized }) {
         </div>
 
         <div>
+          <div style={row}>
+            <span style={{ width: 120 }}>Max bilder/s</span>
+            <select
+              value={cfg.max_fps}
+              disabled={disabled}
+              onChange={(e) => save({ max_fps: Number(e.target.value) })}
+              style={{ ...S.input, width: "auto", padding: "4px 8px" }}
+            >
+              {[5, 10, 15, 20, 30].map((n) => (
+                <option key={n} value={n}>{n} per kamera</option>
+              ))}
+              <option value={0}>Obegränsat</option>
+            </select>
+          </div>
+          <div style={{ ...hint, marginLeft: 0 }}>
+            Datorns kraft delas mellan alla kameror. Lägre = plats för fler kameror. 10 räcker för PPE.
+          </div>
+        </div>
+
+        <div>
           <label style={row}>
             <input
               type="checkbox"
