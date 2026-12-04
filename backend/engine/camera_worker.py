@@ -93,7 +93,8 @@ def get_incident_service():
 
 _stats_repo = None
 FRAME_COUNT_FLUSH_SECONDS = 5
-_frame_counts = {"day": None, "total": 0, "compliant": 0, "last_flush": time.time()}
+_frame_counts = {"day": None, "total": 0, "compliant": 0, "last_flush": time.time(),
+                 "cams": {}}     # camera id -> [total, compliant]
 _frame_lock = threading.Lock()
 
 
@@ -106,7 +107,7 @@ def get_stats_repo():
     return _stats_repo
 
 
-def _count_frame(is_compliant: bool):
+def _count_frame(is_compliant: bool, camera_id=None):
     """Daily frame counts (donut chart), written in bulk every few seconds:
     one commit per frame cost ~0.35 s on SQLite."""
     today = datetime.utcnow().date().isoformat()
@@ -117,6 +118,10 @@ def _count_frame(is_compliant: bool):
         c["day"] = today
         c["total"] += 1
         c["compliant"] += 1 if is_compliant else 0
+        if camera_id is not None:
+            cam = c["cams"].setdefault(camera_id, [0, 0])
+            cam[0] += 1
+            cam[1] += 1 if is_compliant else 0
         if time.time() - c["last_flush"] >= FRAME_COUNT_FLUSH_SECONDS:
             _flush_frame_counts()
 
@@ -132,9 +137,12 @@ def _flush_frame_counts():
             repo.update_frame_counts(c["day"], True, c["compliant"])
         if c["total"] - c["compliant"]:
             repo.update_frame_counts(c["day"], False, c["total"] - c["compliant"])
+        for cam_id, (total, compliant) in c["cams"].items():
+            repo.add_camera_frames(c["day"], cam_id, total, compliant)
     except Exception as e:
         logger.error(f"Failed to update frame counts: {e}")
     c["total"] = c["compliant"] = 0
+    c["cams"] = {}
 
 
 # AI review (ai_review.py) — one reviewer for all cameras
@@ -204,9 +212,11 @@ def parse_source(source):
 # ONE CAMERA
 # ------------------------------------------------------------
 class CameraWorker:
-    def __init__(self, camera_id, name, source):
+    def __init__(self, camera_id, name, source, ppe_profile=None, sahi=None):
         self.camera_id = camera_id
         self.name = name
+        self.ppe_profile = ppe_profile   # None = global profile
+        self.sahi = sahi                 # "on" | "off" | None = global
         self.source = parse_source(source)
         self.is_file = isinstance(self.source, str) and os.path.isfile(self.source)
 
@@ -240,6 +250,29 @@ class CameraWorker:
             self.thread.join(timeout)
         self.status = "stopped"
 
+    def det(self):
+        """Detection settings for this camera (its own SAHI choice)."""
+        det = get_detection_settings()
+        if self.sahi in ("on", "off"):
+            det["sahi"] = {**det["sahi"], "enabled": self.sahi == "on"}
+        return det
+
+    def set_options(self, ppe_profile, sahi):
+        self.ppe_profile = ppe_profile
+        if sahi != self.sahi:
+            self.sahi = sahi
+            if self.pipeline is not None:
+                with self.lock:
+                    self.pipeline.apply_settings(self.det())
+
+    def overview(self):
+        """Small summary + latest picture for the all-cameras view."""
+        latest = self.latest or {}
+        persons = latest.get("persons") or []
+        return {**self.info(), "frame": latest.get("frame"),
+                "persons": len(persons),
+                "violations": sum(1 for p in persons if not p.get("ppe"))}
+
     def info(self):
         return {"status": self.status, "error": self.error,
                 "fps": (self.latest or {}).get("fps"),
@@ -254,7 +287,7 @@ class CameraWorker:
 
     def _run(self):
         try:
-            self.pipeline = Pipeline()
+            self.pipeline = Pipeline(det=self.det())
             self.person_log = self._make_person_log()
         except Exception as e:
             logger.error(f"Camera {self.camera_id}: could not start: {e}")
@@ -381,7 +414,7 @@ class CameraWorker:
         # Temporal filter: only alerts seen in N consecutive frames count
         alerts, active_keys = self.debouncer.update(alerts)
 
-        active_profile = load_active_profile()
+        active_profile = load_active_profile(self.ppe_profile)
         required_ppe = active_profile.get("required_ppe", ["helmet", "vest"])
 
         persons = []
@@ -417,7 +450,7 @@ class CameraWorker:
             logger.error(f"AI review / notification error: {e}")
 
         new_alerts = self._incidents(alerts, active_keys, log_events, fc)
-        _count_frame(len(alerts) == 0)
+        _count_frame(len(alerts) == 0, self.camera_id)
 
         stamp = time.time() * 1000
         for idx, alert in enumerate(new_alerts):
@@ -540,7 +573,8 @@ def _camera_rows():
     try:
         repo = CameraRepository(db)
         repo.ensure_default(get_detection_settings().get("camera_source", 0))
-        return [(c.id, c.name, c.source, c.enabled) for c in repo.list()]
+        return [(c.id, c.name, c.source, c.enabled, c.ppe_profile, c.sahi)
+                for c in repo.list()]
     finally:
         db.close()
 
@@ -558,17 +592,17 @@ def start_cameras():
             db.close()
     except Exception as e:
         logger.error(f"Could not close periods left open: {e}")
-    for cam_id, name, source, enabled in _camera_rows():
+    for cam_id, name, source, enabled, ppe_profile, sahi in _camera_rows():
         if enabled:
-            _start(cam_id, name, source)
+            _start(cam_id, name, source, ppe_profile, sahi)
 
 
-def _start(cam_id, name, source):
+def _start(cam_id, name, source, ppe_profile=None, sahi=None):
     with _workers_lock:
         old = _workers.pop(cam_id, None)
     if old is not None:
         old.stop()
-    worker = CameraWorker(cam_id, name, source)
+    worker = CameraWorker(cam_id, name, source, ppe_profile, sahi)
     with _workers_lock:
         _workers[cam_id] = worker
     worker.start()
@@ -584,9 +618,10 @@ def reload_camera(cam_id):
     worker = get_worker(cam_id)
     if worker is not None and str(worker.source) == str(parse_source(row[2])) \
             and worker.status != "error":
-        worker.name = row[1]         # only renamed: keep running
+        worker.name = row[1]         # renamed / new options: keep running
+        worker.set_options(row[4], row[5])
         return
-    _start(*row[:3])
+    _start(row[0], row[1], row[2], row[4], row[5])
 
 
 def stop_camera(cam_id):
@@ -618,7 +653,7 @@ def apply_live_settings():
     for worker in list(_workers.values()):
         if worker.pipeline is not None:
             with worker.lock:        # not while a frame is being processed
-                worker.pipeline.apply_settings()
+                worker.pipeline.apply_settings(worker.det())
 
 
 def live_device_label():

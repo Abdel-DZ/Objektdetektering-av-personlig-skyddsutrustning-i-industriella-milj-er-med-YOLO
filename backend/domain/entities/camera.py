@@ -20,3 +20,6 @@ class Camera(Base):
     name = Column(String, nullable=False)
     source = Column(String, nullable=False)
     enabled = Column(Boolean, default=True)
+    # Per-camera settings; None = follow the global setting
+    ppe_profile = Column(String, nullable=True)   # key in settings.json PPE_PROFILES
+    sahi = Column(String, nullable=True)          # "on" | "off" | None

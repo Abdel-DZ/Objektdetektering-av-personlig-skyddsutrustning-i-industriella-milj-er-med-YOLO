@@ -26,8 +26,8 @@ EXTRA_ID_OFFSET = 1_000_000
 # Loads YOLO model and performs inference on frames
 
 class Pipeline:
-    def __init__(self, model_path=None, confidence=None):
-        det = get_detection_settings()
+    def __init__(self, model_path=None, confidence=None, det=None):
+        det = det or get_detection_settings()
         # GPU / CPU (realtime/device.py starts CUDA before YOLO touches it)
         self.device_setting = det.get("device")
         self.device, self.device_label = resolve_device(self.device_setting)

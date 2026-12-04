@@ -8,6 +8,9 @@
 import React from "react";
 import { RiskBadge } from "../../components/RiskBadge";
 
+const CAM_COLOR = { running: "#22C55E", starting: "#FACC15", error: "#EF4444", stopped: "#6B7280" };
+const CAM_TEXT = { running: "ONLINE", starting: "STARTAR", error: "FEL", stopped: "AV" };
+
 export default function LiveStats({
   fps,
   frame,
@@ -16,6 +19,8 @@ export default function LiveStats({
   alerts,
   ppeProfile,
   onProfileChange,
+  cameraName,
+  cameraStatus,
 }) {
   // Count critical alerts
   const criticalCount = alerts.filter((a) => a.severity === "critical").length;
@@ -60,7 +65,11 @@ export default function LiveStats({
         }}
       >
         {/* Camera status */}
-        <span style={{ color: "#22C55E" }}>● CAM-01 ONLINE</span>
+        {cameraName && (
+          <span style={{ color: CAM_COLOR[cameraStatus] || "#6B7280" }}>
+            ● {cameraName.toUpperCase()} {CAM_TEXT[cameraStatus] || ""}
+          </span>
+        )}
 
         {/* FPS */}
         <span style={{ color: "#6B7280" }}>

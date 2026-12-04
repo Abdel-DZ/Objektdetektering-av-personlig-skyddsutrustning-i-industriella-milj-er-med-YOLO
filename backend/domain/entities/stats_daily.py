@@ -5,7 +5,7 @@
 # SQLAlchemy ORM mapping for daily statistics.
 # ------------------------------------------------------------
 
-from sqlalchemy import Column, Integer, String
+from sqlalchemy import Column, Integer, String, UniqueConstraint
 from infrastructure.persistence.db import Base
 
 
@@ -31,4 +31,16 @@ class StatsDaily(Base):
     total_frames = Column(Integer, default=0)
 
     # Frames without any violation — used for Safety % calculation
+    compliant_frames = Column(Integer, default=0)
+
+
+class CameraStatsDaily(Base):
+    """Frame counts per camera and day (Safety % per camera)."""
+    __tablename__ = "camera_stats_daily"
+    __table_args__ = (UniqueConstraint("date", "camera_id"),)
+
+    id = Column(Integer, primary_key=True)
+    date = Column(String, index=True)
+    camera_id = Column(Integer, index=True)
+    total_frames = Column(Integer, default=0)
     compliant_frames = Column(Integer, default=0)

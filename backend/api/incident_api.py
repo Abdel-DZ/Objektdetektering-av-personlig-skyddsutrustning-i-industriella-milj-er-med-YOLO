@@ -105,9 +105,9 @@ def get_person_log(day: Optional[str] = None):
 # Used by dashboard for charts and KPI cards
 # ------------------------------------------------------------
 @router.get("/stats")
-def get_incident_stats():
+def get_incident_stats(camera_id: Optional[int] = None):
     try:
         service = IncidentService()
-        return service.get_stats()
+        return service.get_stats(camera_id)
     except Exception as e:
         return JSONResponse(status_code=500, content={"error": str(e)})

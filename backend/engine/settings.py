@@ -74,10 +74,15 @@ def get_settings() -> dict:
     return _cache["data"]
 
 
-def load_active_profile() -> dict:
-    """Active PPE profile: {"active_profile", "profile_name", "required_ppe"}."""
+def profile_keys() -> list:
+    return list(get_settings().get("PPE_PROFILES", {}).get("profiles", {}).keys())
+
+
+def load_active_profile(profile_key=None) -> dict:
+    """PPE profile: {"active_profile", "profile_name", "required_ppe"}.
+    profile_key: a camera's own profile; None = the global active one."""
     profiles = get_settings().get("PPE_PROFILES", {})
-    active = profiles.get("active_profile", "default")
+    active = profile_key or profiles.get("active_profile", "default")
     profile = profiles.get("profiles", {}).get(active)
 
     if not profile or not profile.get("required_ppe"):

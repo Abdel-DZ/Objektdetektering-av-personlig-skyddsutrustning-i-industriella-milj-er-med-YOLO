@@ -12,8 +12,9 @@ import { CameraFeed, AlertList, LiveStats } from "../components/liveview";
 import { DetectionSettings } from "../components/liveview/DetectionSettings";
 import { NotificationSettings } from "../components/liveview/NotificationSettings";
 import { CameraSettings, STATUS } from "../components/liveview/CameraSettings";
-import { API_URL, WS_URL } from "../../api/config";
-import { listCameras } from "../../api/cameras";
+import { CameraOverview } from "../components/liveview/CameraOverview";
+import { WS_URL } from "../../api/config";
+import { listCameras, updateCamera } from "../../api/cameras";
 
 export function LiveViewPage({ token, onUnauthorized }) {
   // Keep latest logout callback in a ref so the WebSocket isn't reopened
@@ -34,6 +35,16 @@ export function LiveViewPage({ token, onUnauthorized }) {
     () => Number(localStorage.getItem("ppe_camera_id")) || null
   );
   const [camStatus, setCamStatus] = useState(null);
+  const [overview, setOverview] = useState(
+    () => localStorage.getItem("ppe_overview") === "1"
+  );
+  useEffect(() => {
+    localStorage.setItem("ppe_overview", overview ? "1" : "0");
+  }, [overview]);
+  const openCamera = (id) => {
+    setCameraId(id);
+    setOverview(false);
+  };
 
   // Camera list (status refreshes every 5 s)
   const loadCameras = useCallback(() => {
@@ -142,23 +153,16 @@ export function LiveViewPage({ token, onUnauthorized }) {
   // HANDLE PROFILE CHANGE FROM DROPDOWN
   // Sends selected profile to backend via REST API
   // ------------------------------------------------------------
+  // The dropdown sets the PPE requirements of the camera being watched
   const handleProfileChange = useCallback(async (profileKey) => {
+    if (cameraId == null) return;
     try {
-      const res = await fetch(`${API_URL}/realtime/ppe-profile`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ profile: profileKey }),
-      });
-      if (res.status === 401) onUnauthorizedRef.current?.();
-      else if (res.status === 403)
-        console.warn("Only admin/manager can change the PPE profile");
+      await updateCamera(token, cameraId, { ppe_profile: profileKey });
+      loadCameras();
     } catch (err) {
-      console.error("Failed to update PPE profile:", err);
+      console.warn("Could not change the PPE profile:", err.message);
     }
-  }, [token]);
+  }, [token, cameraId, loadCameras]);
 
   const ppeErrors = persons.filter((p) => !p.ppe).length;
   const requiredPpe = ppeProfile?.required_ppe || [];
@@ -180,6 +184,8 @@ export function LiveViewPage({ token, onUnauthorized }) {
         alerts={alerts}
         ppeProfile={ppeProfile}
         onProfileChange={handleProfileChange}
+        cameraName={overview ? null : cameras.find((c) => c.id === cameraId)?.name}
+        cameraStatus={camStatus?.status}
       />
 
       {/* MAIN GRID — left column + right alert list */}
@@ -244,13 +250,21 @@ export function LiveViewPage({ token, onUnauthorized }) {
 
           {/* CAMERA TABS */}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            {cameras.length > 1 && (
+              <button
+                onClick={() => setOverview(true)}
+                style={S.btn(overview ? "primary" : "secondary")}
+              >
+                ▦ Alla kameror
+              </button>
+            )}
             {cameras.map((c) => {
               const st = STATUS[c.status] || STATUS.stopped;
-              const active = c.id === cameraId;
+              const active = !overview && c.id === cameraId;
               return (
                 <button
                   key={c.id}
-                  onClick={() => setCameraId(c.id)}
+                  onClick={() => openCamera(c.id)}
                   title={c.error || st.label}
                   style={{
                     ...S.btn(active ? "primary" : "secondary"),
@@ -264,7 +278,7 @@ export function LiveViewPage({ token, onUnauthorized }) {
                 </button>
               );
             })}
-            {camStatus && camStatus.status !== "running" && (
+            {!overview && camStatus && camStatus.status !== "running" && (
               <span style={{ fontSize: 12, color: (STATUS[camStatus.status] || STATUS.stopped).color }}>
                 {camStatus.status === "error"
                   ? `Fel: ${camStatus.error || "okänt"} — försöker igen…`
@@ -275,7 +289,10 @@ export function LiveViewPage({ token, onUnauthorized }) {
             )}
           </div>
 
+          {overview && <CameraOverview token={token} onOpen={openCamera} />}
+
           {/* CAMERA FEED */}
+          {!overview && (<>
           <div
             style={{
               ...S.panel,
@@ -355,6 +372,8 @@ export function LiveViewPage({ token, onUnauthorized }) {
               </div>
             </div>
           </div>
+
+          </>)}
 
           {/* DETECTION SETTINGS — SAHI and re-identification */}
           <DetectionSettings

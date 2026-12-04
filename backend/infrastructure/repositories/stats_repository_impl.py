@@ -7,7 +7,7 @@
 
 from sqlalchemy.orm import Session
 from domain.interfaces.stats_repository import IStatsRepository
-from domain.entities.stats_daily import StatsDaily
+from domain.entities.stats_daily import CameraStatsDaily, StatsDaily
 
 
 class StatsRepositoryImpl(IStatsRepository):
@@ -47,3 +47,23 @@ class StatsRepositoryImpl(IStatsRepository):
             record.compliant_frames = (record.compliant_frames or 0) + count
 
         self.db.commit()
+
+    # ------------------------------------------------------------
+    # PER CAMERA
+    # ------------------------------------------------------------
+    def add_camera_frames(self, date: str, camera_id: int, total: int, compliant: int):
+        row = (self.db.query(CameraStatsDaily)
+               .filter(CameraStatsDaily.date == date, CameraStatsDaily.camera_id == camera_id)
+               .first())
+        if row is None:
+            row = CameraStatsDaily(date=date, camera_id=camera_id,
+                                   total_frames=0, compliant_frames=0)
+            self.db.add(row)
+        row.total_frames = (row.total_frames or 0) + total
+        row.compliant_frames = (row.compliant_frames or 0) + compliant
+        self.db.commit()
+
+    def get_camera_stats(self, date: str, camera_id: int):
+        return (self.db.query(CameraStatsDaily)
+                .filter(CameraStatsDaily.date == date, CameraStatsDaily.camera_id == camera_id)
+                .first())

@@ -12,6 +12,7 @@ import { BarChart } from "../components/BarChart";
 import { LineChart } from "../components/LineChart";
 import { DonutChart } from "../components/DonutChart";
 import { getIncidentStats } from "../../api/stats";
+import { listCameras } from "../../api/cameras";
 
 export function DashboardPage() {
   // ------------------------------------------------------------
@@ -20,13 +21,21 @@ export function DashboardPage() {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [cameras, setCameras] = useState([]);
+  const [cameraId, setCameraId] = useState("");   // "" = all cameras
+
+  useEffect(() => {
+    listCameras(localStorage.getItem("token"))
+      .then((d) => setCameras(d.cameras))
+      .catch(() => {});
+  }, []);
 
   // ------------------------------------------------------------
   // FETCH REAL DATA FROM BACKEND
   // ------------------------------------------------------------
   useEffect(() => {
     const token = localStorage.getItem("token");
-    getIncidentStats(token)
+    getIncidentStats(token, cameraId)
       .then((data) => {
         setStats(data);
         setLoading(false);
@@ -35,7 +44,7 @@ export function DashboardPage() {
         setError(err.message);
         setLoading(false);
       });
-  }, []);
+  }, [cameraId]);
 
   // ------------------------------------------------------------
   // DATE FORMATTER FOR CHART LABELS
@@ -236,6 +245,20 @@ export function DashboardPage() {
           }}
         >
           Analytics & Statistics
+          {cameras.length > 1 && (
+            <select
+              value={cameraId}
+              onChange={(e) => setCameraId(e.target.value)}
+              style={{ ...S.input, marginLeft: 16, padding: "4px 8px", fontSize: 11, width: "auto" }}
+            >
+              <option value="">Alla kameror</option>
+              {cameras.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
         <div
           style={{

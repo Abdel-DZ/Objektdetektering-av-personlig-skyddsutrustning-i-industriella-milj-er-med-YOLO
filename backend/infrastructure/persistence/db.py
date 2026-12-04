@@ -60,3 +60,10 @@ def ensure_schema():
         if "camera_id" not in cols:
             with engine.begin() as conn:
                 conn.execute(text("ALTER TABLE incidents ADD COLUMN camera_id INTEGER"))
+    # Per-camera settings
+    if "cameras" in insp.get_table_names():
+        cols = {c["name"] for c in insp.get_columns("cameras")}
+        with engine.begin() as conn:
+            for col in ("ppe_profile", "sahi"):
+                if col not in cols:
+                    conn.execute(text(f"ALTER TABLE cameras ADD COLUMN {col} VARCHAR"))

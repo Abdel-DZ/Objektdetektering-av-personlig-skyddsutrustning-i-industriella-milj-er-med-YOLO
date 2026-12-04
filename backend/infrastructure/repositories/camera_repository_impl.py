@@ -35,6 +35,9 @@ class CameraRepository:
         for key in ("name", "source", "enabled"):
             if changes.get(key) is not None:
                 setattr(row, key, changes[key])
+        for key in ("ppe_profile", "sahi"):   # None here = back to the global setting
+            if key in changes:
+                setattr(row, key, changes[key])
         self.db.commit()
         self.db.refresh(row)
         return row

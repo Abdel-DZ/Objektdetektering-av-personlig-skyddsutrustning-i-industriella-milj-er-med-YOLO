@@ -7,6 +7,7 @@ from domain.entities.users import User  # noqa: F401  (register table)
 import domain.entities.incident  # noqa: F401
 import domain.entities.camera  # noqa: F401
 import domain.entities.person_compliance  # noqa: F401
+import domain.entities.stats_daily  # noqa: F401
 from dto.user_dto import CreateUserDTO
 from infrastructure.repositories.user_repository_impl import UserRepositoryImpl
 from infrastructure.repositories.camera_repository_impl import CameraRepository
@@ -120,3 +121,59 @@ def test_message_names_the_camera():
                                    "ai_verdict": "confirmed", "ai_reason": None})
     assert subject == "PPE-larm: Lager: Person 4 saknar väst"
     assert body.startswith("Lager: Person 4 saknar väst sedan 07:42")
+
+
+def test_per_camera_settings(client):
+    admin = login(client, "admin@test.se", "secret1")
+    cam = client.post("/cameras", json={"name": "Bygge", "source": "0"}, headers=admin).json()
+    assert cam["ppe_profile"] == "global" and cam["sahi"] == "default"
+
+    res = client.put(f"/cameras/{cam['id']}", json={"ppe_profile": "construction", "sahi": "on"},
+                     headers=admin).json()
+    assert res["ppe_profile"] == "construction" and res["sahi"] == "on"
+    assert client.put(f"/cameras/{cam['id']}", json={"ppe_profile": "nope"},
+                      headers=admin).status_code == 422
+
+    # Back to the global settings
+    res = client.put(f"/cameras/{cam['id']}", json={"ppe_profile": "global", "sahi": "default"},
+                     headers=admin).json()
+    assert res["ppe_profile"] == "global" and res["sahi"] == "default"
+
+    over = client.get("/cameras/overview", headers=login(client, "op@test.se", "secret2")).json()
+    row = next(c for c in over["cameras"] if c["id"] == cam["id"])
+    assert row["status"] == "stopped" and row["persons"] == 0 and row["frame"] is None
+    client.delete(f"/cameras/{cam['id']}", headers=admin)
+
+
+def test_worker_settings_follow_camera():
+    from engine.camera_worker import CameraWorker
+    from engine.settings import get_detection_settings, load_active_profile
+    w = CameraWorker(1, "A", "0", ppe_profile=None, sahi="on")
+    assert w.det()["sahi"]["enabled"] is True
+    w.set_options("construction", "off")
+    assert w.det()["sahi"]["enabled"] is False
+    w.set_options(None, None)
+    assert w.det()["sahi"]["enabled"] == get_detection_settings()["sahi"]["enabled"]
+    assert load_active_profile("construction")["active_profile"] == "construction"
+
+
+def test_frame_counts_per_camera():
+    from engine import camera_worker as cw
+    from infrastructure.repositories.stats_repository_impl import StatsRepositoryImpl
+    Base.metadata.create_all(bind=engine)
+    with cw._frame_lock:
+        cw._flush_frame_counts()
+    for ok in (True, True, False):
+        cw._count_frame(ok, camera_id=7)
+    cw._count_frame(False, camera_id=8)
+    with cw._frame_lock:
+        day = cw._frame_counts["day"]
+        cw._flush_frame_counts()
+    db = SessionLocal()
+    try:
+        row = StatsRepositoryImpl(db).get_camera_stats(day, 7)
+        assert (row.total_frames, row.compliant_frames) == (3, 2)
+        row = StatsRepositoryImpl(db).get_camera_stats(day, 8)
+        assert (row.total_frames, row.compliant_frames) == (1, 0)
+    finally:
+        db.close()

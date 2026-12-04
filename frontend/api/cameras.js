@@ -30,8 +30,10 @@ async function call(token, path, method = "GET", body) {
   return res.json();
 }
 
-// { cameras: [{ id, name, enabled, status, error, fps, device, source? }], can_edit }
+// { cameras: [{ id, name, enabled, ppe_profile, sahi, status, error, fps, device, source? }], can_edit }
+// ppe_profile "global" / sahi "default" = follow the global setting
 export const listCameras = (token) => call(token, "");
 export const addCamera = (token, camera) => call(token, "", "POST", camera);
 export const updateCamera = (token, id, changes) => call(token, `/${id}`, "PUT", changes);
+export const getOverview = (token) => call(token, "/overview");
 export const deleteCamera = (token, id) => call(token, `/${id}`, "DELETE");

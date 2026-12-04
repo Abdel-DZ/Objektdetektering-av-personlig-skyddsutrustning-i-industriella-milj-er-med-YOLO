@@ -130,7 +130,8 @@ class IncidentService:
     # Returns per-day breakdown and weekly summary for dashboard
     # Includes safety_pct per day from stats_daily frame counts
     # ------------------------------------------------------------
-    def get_stats(self) -> Dict:
+    def get_stats(self, camera_id: Optional[int] = None) -> Dict:
+        """Last 7 days; camera_id = only that camera."""
         today = datetime.utcnow().date()
         week_start = today - timedelta(days=6)
 
@@ -153,6 +154,9 @@ class IncidentService:
                 "ppe_violations": 0,
                 "safety_pct": 0,
             }
+
+        if camera_id is not None:
+            incidents = [i for i in incidents if i.camera_id == camera_id]
 
         for incident in incidents:
             day = incident.started_at.date().isoformat()
@@ -181,7 +185,9 @@ class IncidentService:
         # ------------------------------------------------------------
         for day in days_map:
             try:
-                record = self.stats_repo.get_stats_by_date(day)
+                record = (self.stats_repo.get_camera_stats(day, camera_id)
+                          if camera_id is not None
+                          else self.stats_repo.get_stats_by_date(day))
                 if record and record.total_frames and record.total_frames > 0:
                     days_map[day]["safety_pct"] = round(
                         (record.compliant_frames or 0) / record.total_frames * 100

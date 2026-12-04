@@ -17,6 +17,8 @@ export const STATUS = {
   stopped: { label: "Av", color: "#6B7280" },
 };
 
+const PROFILES = ["global", "default", "factory", "construction", "laboratory"];
+
 export function CameraSettings({ token, cameras, canEdit, onChanged }) {
   const [name, setName] = useState("");
   const [source, setSource] = useState("");
@@ -78,6 +80,30 @@ export function CameraSettings({ token, cameras, canEdit, onChanged }) {
                   if (v && v !== c.source) run(() => updateCamera(token, c.id, { source: v }), "Sparat");
                 }}
               />
+              <select
+                title="PPE-krav för den här kameran"
+                style={{ ...input, width: 120 }}
+                value={c.ppe_profile}
+                disabled={busy}
+                onChange={(e) => run(() => updateCamera(token, c.id, { ppe_profile: e.target.value }), "Sparat")}
+              >
+                {PROFILES.map((p) => (
+                  <option key={p} value={p}>
+                    {p === "global" ? "PPE: globalt" : `PPE: ${p}`}
+                  </option>
+                ))}
+              </select>
+              <select
+                title="SAHI (små personer långt bort) för den här kameran"
+                style={{ ...input, width: 125 }}
+                value={c.sahi}
+                disabled={busy}
+                onChange={(e) => run(() => updateCamera(token, c.id, { sahi: e.target.value }), "Sparat")}
+              >
+                <option value="default">SAHI: globalt</option>
+                <option value="on">SAHI: på</option>
+                <option value="off">SAHI: av</option>
+              </select>
               <span style={{ color: st.color, width: 50 }} title={c.error || ""}>{st.label}</span>
               <button
                 style={S.btn("secondary")}
