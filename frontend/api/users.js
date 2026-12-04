@@ -4,7 +4,7 @@
 // Fetch user lists and individual user details.
 // ------------------------------------------------------------
 
-const API_URL = "http://localhost:8000";
+import { API_URL } from "./config";
 
 // ------------------------------------------------------------
 // Fetch all users

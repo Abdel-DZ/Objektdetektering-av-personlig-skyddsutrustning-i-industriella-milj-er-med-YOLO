@@ -4,7 +4,7 @@
 // Fetch recent alerts and full alert history.
 // ------------------------------------------------------------
 
-const API_URL = "http://localhost:8000";
+import { API_URL } from "./config";
 
 // ------------------------------------------------------------
 // Fetch last 20 alerts (for LiveView)

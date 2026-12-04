@@ -9,6 +9,8 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { S } from "../components/Styles";
 import { CameraFeed, AlertList, LiveStats } from "../components/liveview";
+import { DetectionSettings } from "../components/liveview/DetectionSettings";
+import { API_URL, WS_URL } from "../../api/config";
 
 export function LiveViewPage({ token, onUnauthorized }) {
   // Keep latest logout callback in a ref so the WebSocket isn't reopened
@@ -26,7 +28,7 @@ export function LiveViewPage({ token, onUnauthorized }) {
   useEffect(() => {
     // Browsers can't send headers on a WebSocket, so the JWT goes in the URL
     const ws = new WebSocket(
-      `ws://127.0.0.1:8000/realtime/ws?token=${encodeURIComponent(token)}`,
+      `${WS_URL}/realtime/ws?token=${encodeURIComponent(token)}`,
     );
 
     ws.onopen = () => {
@@ -74,7 +76,7 @@ export function LiveViewPage({ token, onUnauthorized }) {
   // ------------------------------------------------------------
   const handleProfileChange = useCallback(async (profileKey) => {
     try {
-      const res = await fetch("http://127.0.0.1:8000/realtime/ppe-profile", {
+      const res = await fetch(`${API_URL}/realtime/ppe-profile`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -252,6 +254,12 @@ export function LiveViewPage({ token, onUnauthorized }) {
               </div>
             </div>
           </div>
+
+          {/* DETECTION SETTINGS — SAHI and re-identification */}
+          <DetectionSettings
+            token={token}
+            onUnauthorized={() => onUnauthorizedRef.current?.()}
+          />
         </div>
 
         {/* RIGHT COLUMN — alert list fixed to viewport height, scrolls inside */}

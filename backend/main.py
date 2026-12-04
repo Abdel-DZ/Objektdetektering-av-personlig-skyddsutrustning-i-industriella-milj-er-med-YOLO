@@ -39,6 +39,7 @@ from domain.entities.users import User
 from domain.entities.alerts import Alert
 from domain.entities.events import Event
 from domain.entities.incident import Incident
+from domain.entities.person_compliance import PersonCompliance  # noqa: F401 (creates table)
 
 Base.metadata.create_all(bind=engine)
 ensure_schema()

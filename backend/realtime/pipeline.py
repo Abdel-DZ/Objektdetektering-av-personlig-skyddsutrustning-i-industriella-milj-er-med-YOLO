@@ -10,7 +10,11 @@ from ultralytics import YOLO
 from deep_sort_realtime.deepsort_tracker import DeepSort
 
 from engine.settings import get_detection_settings
+from realtime.reid import PersonGallery, appearance_feature
 from realtime.sahi import ExtraBox, MergedResult, extra_detections, predict_tiles
+
+# Person crops smaller than this (pixels high) are too blurry to describe
+MIN_REID_HEIGHT = 40
 
 # Extra (tile-only) persons get YOLO-style ids above this offset; they are
 # then mapped to stable DeepSORT ids through id_map like any other person.
@@ -23,28 +27,21 @@ EXTRA_ID_OFFSET = 1_000_000
 class Pipeline:
     def __init__(self, model_path=None, confidence=None):
         det = get_detection_settings()
-        self.sahi = det["sahi"]
         self.device = det.get("device")
-        if confidence is not None:
-            self.confidence = confidence
-        elif self.sahi.get("enabled"):
-            # SAHI adds detections, so it runs with a stricter threshold
-            self.confidence = self.sahi.get("confidence", det["confidence"])
-        else:
-            self.confidence = det["confidence"]
+        self.fixed_confidence = confidence
 
         # Load YOLO model
         self.model_path = model_path or det["model_path"]
         self.model = YOLO(self.model_path)
-        # Tiles need their own model instance: calling predict() on the
-        # tracking model would feed tile boxes into its tracker.
-        self.tile_model = YOLO(self.model_path) if self.sahi.get("enabled") else None
+        self.tile_model = None
 
         # ------------------------------------------------------------
         # DEEPSORT TRACKER — runs in background to stabilize YOLO IDs
         # Corrects ID switches when persons move fast or disappear briefly
         # ------------------------------------------------------------
-        self.tracker = DeepSort(max_age=30)
+        # Its appearance model follows DETECTION.device: on "cpu" it must not
+        # touch the GPU either (it defaults to CUDA and crashes on a bad GPU)
+        self.tracker = DeepSort(max_age=30, embedder_gpu=str(self.device).lower() != "cpu")
 
         # ------------------------------------------------------------
         # ID STABILIZATION MAP — maps YOLO IDs to stable DeepSORT IDs
@@ -52,17 +49,53 @@ class Pipeline:
         # ------------------------------------------------------------
         self.id_map = {}
 
+        # ------------------------------------------------------------
+        # RE-IDENTIFICATION — DeepSORT ids end when a person leaves the
+        # view; the gallery gives a returning person their id from earlier
+        # today. id_map values are these day person ids (1, 2, 3 ...).
+        # ------------------------------------------------------------
+        self.reid_gallery = PersonGallery()
+        self.gallery = None
+
+        self.apply_settings(det)
+
         # Frame tracking
         self.frame_count = 0
         self.fps = 0
         self.last_time = time.time()
         self.fps_update_interval = 1.0  # Update FPS every second
 
+    def apply_settings(self, det=None):
+        """(Re)apply SAHI / re-ID settings, e.g. after a change in the UI.
+        Today's re-ID memory is kept when settings change."""
+        det = det or get_detection_settings()
+        self.sahi = det["sahi"]
+        if self.fixed_confidence is not None:
+            self.confidence = self.fixed_confidence
+        elif self.sahi.get("enabled"):
+            # SAHI adds detections, so it runs with a stricter threshold
+            self.confidence = self.sahi.get("confidence", det["confidence"])
+        else:
+            self.confidence = det["confidence"]
+
+        # Tiles need their own model instance: calling predict() on the
+        # tracking model would feed tile boxes into its tracker.
+        if self.sahi.get("enabled") and self.tile_model is None:
+            self.tile_model = YOLO(self.model_path)
+        elif not self.sahi.get("enabled"):
+            self.tile_model = None
+
+        reid = det.get("reid", {})
+        self.reid_gallery.match_threshold = float(reid.get("match_threshold", 0.95))
+        self.reid_gallery.min_gap_seconds = float(reid.get("min_gap_seconds", 0.5))
+        self.gallery = self.reid_gallery if reid.get("enabled", True) else None
+
     # Run inference on a single frame
     # Returns raw YOLO results (compatible with extract_objects_from_yolo)
-    def run(self, frame):
-        # Track inference time for FPS calculation
+    def run(self, frame, now=None):
+        # `now`: frame time in seconds (video files pass their own clock)
         start_time = time.time()
+        now = start_time if now is None else now
 
         # ------------------------------------------------------------
         # FIX: ENABLE YOLO TRACKING (so box.id is NOT None)
@@ -135,7 +168,7 @@ class Pipeline:
                 dx2 = dx1 + detections[i][0][2]
                 dy2 = dy1 + detections[i][0][3]
 
-                best_iou = 0.3
+                best_iou, best_track = 0.3, None
                 for track in confirmed:
                     tx1, ty1, tx2, ty2 = track.to_ltrb()
                     ix1 = max(dx1, tx1)
@@ -148,8 +181,14 @@ class Pipeline:
                     union = area1 + area2 - inter
                     iou = inter / union if union > 0 else 0
                     if iou > best_iou:
-                        best_iou = iou
-                        self.id_map[yolo_id] = track.track_id
+                        best_iou, best_track = iou, track
+                if best_track is None:
+                    continue
+                if self.gallery is None:
+                    self.id_map[yolo_id] = best_track.track_id
+                else:
+                    feat = self._feature(frame, dx1, dy1, dx2, dy2)
+                    self.id_map[yolo_id] = self.gallery.assign(best_track.track_id, feat, now)
 
         # NOTE: the safety engine is run by the caller (engine.engine),
         # so it is not evaluated twice per frame.
@@ -159,3 +198,13 @@ class Pipeline:
 
         # Return raw YOLO results for downstream use
         return results
+
+    @staticmethod
+    def _feature(frame, x1, y1, x2, y2):
+        """Appearance of one person box, or None if too small to trust."""
+        h, w = frame.shape[:2]
+        x1, y1 = max(0, int(x1)), max(0, int(y1))
+        x2, y2 = min(w, int(x2)), min(h, int(y2))
+        if y2 - y1 < MIN_REID_HEIGHT or x2 - x1 < 4:
+            return None
+        return appearance_feature(frame[y1:y2, x1:x2])

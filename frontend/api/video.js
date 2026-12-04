@@ -4,7 +4,7 @@
 // Handles WebSocket camera stream and metadata fetch.
 // ------------------------------------------------------------
 
-const API_URL = "http://localhost:8000";
+import { API_URL } from "./config";
 
 // ------------------------------------------------------------
 // Connect to backend WebSocket for live camera frames

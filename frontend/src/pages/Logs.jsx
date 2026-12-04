@@ -3,8 +3,35 @@ import React, { useState, useEffect } from "react";
 import { S } from "../components/Styles";
 import { fmt } from "../utils/fmt";
 import { getIncidents } from "../../api/incidents";
+import { PersonLog } from "../components/PersonLog";
 
+// ------------------------------------------------------------
+// LOGS PAGE — two views: all events, or one row per person/period
+// ------------------------------------------------------------
 export function LogsPage() {
+  const [view, setView] = useState("events");
+  return (
+    <div style={S.page}>
+      <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+        {[
+          ["events", "Händelser"],
+          ["persons", "Per person"],
+        ].map(([key, label]) => (
+          <button
+            key={key}
+            style={{ ...S.btn(view === key ? "primary" : "secondary"), padding: "8px 16px", fontSize: 11 }}
+            onClick={() => setView(key)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {view === "events" ? <EventLog /> : <PersonLog />}
+    </div>
+  );
+}
+
+function EventLog() {
   // ------------------------------------------------------------
   // STATE
   // ------------------------------------------------------------
@@ -77,7 +104,7 @@ export function LogsPage() {
   if (loading) {
     return (
       <div
-        style={{ ...S.page, paddingTop: 20, color: "#6B7280", fontSize: 13 }}
+        style={{ paddingTop: 20, color: "#6B7280", fontSize: 13 }}
       >
         Laddar loggar...
       </div>
@@ -87,7 +114,7 @@ export function LogsPage() {
   if (error) {
     return (
       <div
-        style={{ ...S.page, paddingTop: 20, color: "#EF4444", fontSize: 13 }}
+        style={{ paddingTop: 20, color: "#EF4444", fontSize: 13 }}
       >
         Kunde inte ladda loggar: {error}
       </div>
@@ -107,7 +134,7 @@ export function LogsPage() {
   // PAGE RENDER
   // ------------------------------------------------------------
   return (
-    <div style={S.page}>
+    <div>
       {/* PAGE HEADER */}
       <div
         style={{

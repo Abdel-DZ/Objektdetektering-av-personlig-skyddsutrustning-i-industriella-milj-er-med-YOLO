@@ -12,6 +12,7 @@ import base64
 import time
 import json
 import logging
+import threading
 from datetime import datetime
 from typing import List, Dict, Any
 
@@ -25,6 +26,7 @@ from .alerts import evaluate_all_alerts
 from .ppe import check_ppe_for_person
 from .settings import load_active_profile, get_detection_settings, get_alert_settings
 from .temporal import AlertDebouncer
+from .person_log import ComplianceLog, format_period
 
 logger = logging.getLogger(__name__)
 
@@ -160,6 +162,7 @@ def analyze_video(file_stream) -> Dict[str, Any]:
 # webcam or load YOLO.
 _camera = None
 _live_yolo = None
+_person_log = None
 frame_counter = 0
 last_time = time.time()
 
@@ -170,10 +173,92 @@ def _get_live_resources():
         _camera = Camera(get_detection_settings()["camera_source"])
     if _live_yolo is None:
         _live_yolo = Pipeline()
+        _start_person_log(_live_yolo)
     return _camera, _live_yolo
 
 
+def _start_person_log(pipeline):
+    """Per-person compliance log, stored in the database when possible."""
+    global _person_log
+    repo = None
+    try:
+        from infrastructure.repositories.person_compliance_repository_impl import (
+            PersonComplianceRepository)
+        from infrastructure.persistence.db import get_db
+        repo = PersonComplianceRepository(next(get_db()))
+        repo.close_all_open("restart")
+        # After a restart, continue today's numbering instead of reusing ids
+        today = datetime.now().date().isoformat()
+        pipeline.reid_gallery.next_id = repo.max_person_id(today) + 1
+    except Exception as e:
+        logger.error(f"Person log storage unavailable, keeping it in memory: {e}")
+        repo = None
+    min_frames = get_alert_settings().get("min_frames", 5)
+    _person_log = ComplianceLog(min_compliant_frames=min_frames, repo=repo)
+
+
+def get_person_log():
+    return _person_log
+
+
+def apply_live_settings():
+    """Apply changed detection settings to the running live pipeline."""
+    if _live_yolo is not None:
+        # Not while a frame is being processed (loads a model for SAHI)
+        with _live_lock:
+            _live_yolo.apply_settings()
+
+
+# ------------------------------------------------------------
+# DAILY FRAME COUNTS — kept in memory and written every few seconds.
+# One database commit per frame cost ~0.35 s on SQLite (half the
+# frame time on a CPU), so frames are counted here and flushed in bulk.
+# ------------------------------------------------------------
+FRAME_COUNT_FLUSH_SECONDS = 5
+_frame_counts = {"day": None, "total": 0, "compliant": 0, "last_flush": time.time()}
+
+
+def _count_frame(is_compliant: bool):
+    today = datetime.utcnow().date().isoformat()
+    c = _frame_counts
+    if c["day"] not in (None, today):
+        _flush_frame_counts()          # the day changed: close yesterday
+    c["day"] = today
+    c["total"] += 1
+    c["compliant"] += 1 if is_compliant else 0
+    if time.time() - c["last_flush"] >= FRAME_COUNT_FLUSH_SECONDS:
+        _flush_frame_counts()
+
+
+def _flush_frame_counts():
+    c = _frame_counts
+    c["last_flush"] = time.time()
+    if not c["total"]:
+        return
+    try:
+        repo = get_stats_repo()
+        if c["compliant"]:
+            repo.update_frame_counts(c["day"], True, c["compliant"])
+        if c["total"] - c["compliant"]:
+            repo.update_frame_counts(c["day"], False, c["total"] - c["compliant"])
+    except Exception as e:
+        logger.error(f"Failed to update frame counts: {e}")
+    c["total"] = c["compliant"] = 0
+
+
+# Several WebSocket clients (two tabs, React StrictMode) each call
+# get_live_frame from their own thread. The camera, YOLO tracker and
+# person log are shared, so only one frame may be processed at a time
+# (parallel reads crashed the video decoder).
+_live_lock = threading.Lock()
+
+
 def get_live_frame():
+    with _live_lock:
+        return _get_live_frame_locked()
+
+
+def _get_live_frame_locked():
     """
     Captures a single frame from the live camera,
     runs YOLO inference, and returns a base64-encoded JPEG
@@ -247,6 +332,27 @@ def get_live_frame():
     # Only forwards NEW incidents to frontend, skips active ones
     # Now includes green/yellow PPE alerts based on actual PPE status
     # ------------------------------------------------------------
+    # ------------------------------------------------------------
+    # PER-PERSON LOG — one period per person while PPE is missing,
+    # even if they walk out of view and come back (re-identification)
+    # ------------------------------------------------------------
+    person_log = get_person_log()
+    log_events = []
+    if person_log is not None:
+        try:
+            log_events = person_log.update([
+                {"id": p["id"], "violation": not p["ppe"], "missing": p["missing_ppe"]}
+                for p in persons
+            ])
+        except Exception as e:
+            logger.error(f"Person log error: {e}")
+
+    def _ppe_period_open(pid) -> bool:
+        try:
+            return person_log is not None and person_log.is_open(int(pid))
+        except (TypeError, ValueError):
+            return False
+
     new_alerts = []
     try:
         service = get_incident_service()
@@ -270,6 +376,11 @@ def get_live_frame():
                 frame_id=frame_counter
             )
 
+            # PPE alerts come from the person log below (once per period)
+            if alert_type == "ppe_missing" and person_log is not None:
+                person_ids_with_violations.add(frontend_key)
+                continue
+
             if incident is not None:
                 # Check cooldown
                 last_sent = _frontend_alert_timestamps.get(frontend_key, 0)
@@ -279,9 +390,42 @@ def get_live_frame():
 
             person_ids_with_violations.add(frontend_key)
 
-        # Second — add green/yellow PPE alerts for each person
-        # Check if person actually has all PPE before sending green alert
-        for person in persons:
+        # Second — yellow/green PPE alerts, once per period from the log
+        for ev in log_events:
+            pid = str(ev["person_id"])
+            if ev["event"] == "violation_started":
+                p = ev["period"]
+                new_alerts.append({
+                    "person_id": pid,
+                    "type": "ppe_violation",
+                    "severity": "warning",
+                    "description": f"Person {pid} missing: {', '.join(p['missing'])} "
+                                   f"since {p['started_at'].strftime('%H:%M')}",
+                    "frame_id": frame_counter,
+                })
+            elif ev["event"] == "compliance_restored":
+                new_alerts.append({
+                    "person_id": pid,
+                    "type": "compliance_restored",
+                    "severity": "info",
+                    "description": f"Person {pid} — All PPE compliant "
+                                   f"(was {format_period(ev['period'])})",
+                    "frame_id": frame_counter,
+                })
+            elif ev["event"] == "first_compliant":
+                new_alerts.append({
+                    "person_id": pid,
+                    "type": "compliance_restored",
+                    "severity": "info",
+                    "description": f"Person {pid} — All PPE compliant",
+                    "frame_id": frame_counter,
+                })
+            if ev["event"] in ("compliance_restored", "day_closed"):
+                service.resolve_incident(pid, "ppe_missing")
+                _frontend_alert_timestamps.pop(f"{pid}:ppe_missing", None)
+
+        # Without the person log: old behaviour, status every 30 s per person
+        for person in (persons if person_log is None else []):
             person_id = str(person["id"])
             ppe_key = f"{person_id}:ppe_status"
 
@@ -319,6 +463,10 @@ def get_live_frame():
             # Resolve only after the violation has been gone longer than the grace period
             if key not in active_keys:
                 pid, atype = key.split(":", 1)
+                # Missing PPE stays one incident until the person is seen
+                # wearing it again, even while they are out of view
+                if atype == "ppe_missing" and _ppe_period_open(pid):
+                    continue
                 service.resolve_incident(pid, atype)
                 _frontend_alert_timestamps.pop(f"{pid}:{atype}", None)
 
@@ -330,12 +478,7 @@ def get_live_frame():
     # TRACK DAILY FRAME COUNTS FOR SAFETY % IN DONUT CHART
     # A frame is compliant if no persons have violations
     # ------------------------------------------------------------
-    try:
-        today = datetime.utcnow().date().isoformat()
-        is_compliant = len(alerts) == 0
-        get_stats_repo().update_frame_counts(today, is_compliant)
-    except Exception as e:
-        logger.error(f"Failed to update frame counts: {e}")
+    _count_frame(len(alerts) == 0)
 
     # Format only NEW alerts for frontend
     formatted_alerts = []

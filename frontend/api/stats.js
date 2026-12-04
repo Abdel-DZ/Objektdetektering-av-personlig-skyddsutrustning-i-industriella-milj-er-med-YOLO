@@ -4,7 +4,7 @@
 // Fetch dashboard KPI and timeline statistics from incidents.
 // ------------------------------------------------------------
 
-const API_URL = "http://localhost:8000";
+import { API_URL } from "./config";
 
 // ------------------------------------------------------------
 // Fetch aggregated incident stats for last 7 days

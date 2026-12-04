@@ -53,7 +53,13 @@
             "grid": 2,
             "overlap": 0.2,
             "confidence": 0.4
-        }
+        },
+        "reid": {
+            "enabled": true,
+            "match_threshold": 0.95,
+            "min_gap_seconds": 0.5
+        },
+        "device": "cpu"
     },
     "ALERTS": {
         "min_frames": 5,

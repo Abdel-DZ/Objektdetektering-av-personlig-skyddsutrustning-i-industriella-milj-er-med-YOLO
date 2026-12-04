@@ -8,9 +8,10 @@
 import asyncio
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends, status
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from typing import Optional
+from pydantic import BaseModel, Field
 from application.services.liveview_service import LiveViewService
-from core.security import get_user_from_token, require_role
+from core.security import get_user_from_token, require_role, get_current_user
 from infrastructure.persistence.db import SessionLocal
 import json
 import os
@@ -25,6 +26,15 @@ router = APIRouter(prefix="/realtime", tags=["LiveView"])
 # ------------------------------------------------------------
 class PPEProfileRequest(BaseModel):
     profile: str
+
+
+# ------------------------------------------------------------
+# DETECTION SETTINGS REQUEST SCHEMA (all fields optional)
+# ------------------------------------------------------------
+class DetectionSettingsRequest(BaseModel):
+    sahi_enabled: Optional[bool] = None
+    reid_enabled: Optional[bool] = None
+    reid_match_threshold: Optional[float] = Field(None, ge=0.5, le=0.99)
 
 
 @router.websocket("/ws")
@@ -118,3 +128,59 @@ async def switch_ppe_profile(
             status_code=500,
             content={"error": f"Unexpected error: {str(e)}"}
         )
+
+
+# ------------------------------------------------------------
+# DETECTION SETTINGS — SAHI and same-day re-identification
+# Everyone logged in can read them; admin/manager can change them.
+# Changes are saved in settings.json and applied to the running camera
+# without a restart (today's re-identification memory is kept).
+# ------------------------------------------------------------
+def _settings_path():
+    return os.path.join(os.path.dirname(__file__), "..", "settings.json")
+
+
+def _detection_view(det, user):
+    return {
+        "sahi_enabled": bool(det["sahi"].get("enabled")),
+        "reid_enabled": bool(det["reid"].get("enabled")),
+        "reid_match_threshold": float(det["reid"].get("match_threshold", 0.95)),
+        "can_edit": (user.role or "").lower() in ("admin", "manager"),
+    }
+
+
+@router.get("/detection-settings")
+async def get_detection_settings_api(current_user=Depends(get_current_user)):
+    from engine.settings import get_detection_settings
+    return _detection_view(get_detection_settings(), current_user)
+
+
+@router.post("/detection-settings")
+async def update_detection_settings(
+    request: DetectionSettingsRequest,
+    current_user=Depends(require_role("admin", "manager")),
+):
+    try:
+        with open(_settings_path(), encoding="utf-8") as f:
+            settings = json.load(f)
+
+        det = settings.setdefault("DETECTION", {})
+        sahi = det.setdefault("sahi", {})
+        reid = det.setdefault("reid", {})
+        if request.sahi_enabled is not None:
+            sahi["enabled"] = request.sahi_enabled
+        if request.reid_enabled is not None:
+            reid["enabled"] = request.reid_enabled
+        if request.reid_match_threshold is not None:
+            reid["match_threshold"] = round(request.reid_match_threshold, 2)
+
+        with open(_settings_path(), "w", encoding="utf-8") as f:
+            json.dump(settings, f, indent=4, ensure_ascii=False)
+
+        from engine.settings import get_detection_settings
+        from engine.engine import apply_live_settings
+        await asyncio.to_thread(apply_live_settings)
+        return _detection_view(get_detection_settings(), current_user)
+
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"error": f"Unexpected error: {str(e)}"})

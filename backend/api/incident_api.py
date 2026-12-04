@@ -8,6 +8,7 @@
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from datetime import datetime
+from typing import Optional
 from application.services.incident_service import IncidentService
 from core.security import get_current_user
 
@@ -44,6 +45,42 @@ def get_incidents_by_date(start: datetime, end: datetime):
     try:
         service = IncidentService()
         return service.get_incidents_by_date(start, end)
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
+# ------------------------------------------------------------
+# PER-PERSON LOG FOR ONE DAY
+# "Person 7 without helmet 07:42-09:15". Day defaults to today (local).
+# ------------------------------------------------------------
+@router.get("/persons")
+def get_person_log(day: Optional[str] = None):
+    try:
+        from infrastructure.persistence.db import get_db
+        from infrastructure.repositories.person_compliance_repository_impl import (
+            PersonComplianceRepository)
+        day = day or datetime.now().date().isoformat()
+        db = next(get_db())
+        try:
+            rows = PersonComplianceRepository(db).get_day(day)
+        finally:
+            db.close()
+
+        persons = {}
+        for r in rows:
+            seconds = (r.ended_at - r.started_at).total_seconds() if r.ended_at else None
+            persons.setdefault(r.person_id, []).append({
+                "missing": [m for m in (r.missing or "").split(",") if m],
+                "started_at": r.started_at.isoformat() if r.started_at else None,
+                "ended_at": r.ended_at.isoformat() if r.ended_at else None,
+                "ended_by": r.ended_by,          # None = still open
+                "duration_seconds": seconds,
+            })
+        return {
+            "day": day,
+            "persons": [{"person_id": pid, "periods": periods}
+                        for pid, periods in sorted(persons.items())],
+        }
     except Exception as e:
         return JSONResponse(status_code=500, content={"error": str(e)})
 

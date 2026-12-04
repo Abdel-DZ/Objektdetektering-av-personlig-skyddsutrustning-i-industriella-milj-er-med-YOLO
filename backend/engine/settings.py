@@ -26,6 +26,9 @@ DEFAULT_DETECTION = {
     # Sliced inference for small / far-away objects (realtime/sahi.py).
     # ~5x slower: only for a GPU / Jetson. Uses its own confidence.
     "sahi": {"enabled": False, "grid": 2, "overlap": 0.2, "confidence": 0.4},
+    # Same-day re-identification (realtime/reid.py): a person who leaves
+    # and comes back keeps their id. Higher threshold = stricter match.
+    "reid": {"enabled": True, "match_threshold": 0.95, "min_gap_seconds": 0.5},
 }
 
 DEFAULT_ALERTS = {
@@ -89,6 +92,7 @@ def get_detection_settings() -> dict:
     """Model path, confidence threshold and camera source."""
     det = {**DEFAULT_DETECTION, **get_settings().get("DETECTION", {})}
     det["sahi"] = {**DEFAULT_DETECTION["sahi"], **(det.get("sahi") or {})}
+    det["reid"] = {**DEFAULT_DETECTION["reid"], **(det.get("reid") or {})}
     return det
 
 

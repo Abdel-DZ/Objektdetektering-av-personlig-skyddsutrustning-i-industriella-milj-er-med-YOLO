@@ -57,8 +57,13 @@ def extract_objects_from_yolo(results, model, id_map=None):
         # REPLACE YOLO ID WITH STABLE DEEPSORT ID FOR PERSONS
         # Falls back to YOLO ID if no DeepSORT match found
         # ------------------------------------------------------------
-        if class_name.lower() == "person" and id_map and obj_id in id_map:
-            obj_id = id_map[obj_id]
+        if class_name.lower() == "person" and id_map is not None and obj_id != -1:
+            if obj_id in id_map:
+                obj_id = id_map[obj_id]
+            else:
+                # Not yet confirmed by the tracker: a temporary negative id,
+                # so it can never collide with a person id (1, 2, 3 ...)
+                obj_id = -2 - obj_id
 
         # Confidence score
         conf = float(box.conf[0])

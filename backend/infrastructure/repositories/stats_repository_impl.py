@@ -27,7 +27,8 @@ class StatsRepositoryImpl(IStatsRepository):
     # UPDATE DAILY FRAME COUNTS
     # Increments total_frames and optionally compliant_frames for a given date
     # ------------------------------------------------------------
-    def update_frame_counts(self, date: str, is_compliant: bool):
+    def update_frame_counts(self, date: str, is_compliant: bool, count: int = 1):
+        """Add `count` frames (of which all compliant if is_compliant)."""
         record = self.db.query(StatsDaily).filter(StatsDaily.date == date).first()
 
         if not record:
@@ -41,8 +42,8 @@ class StatsRepositoryImpl(IStatsRepository):
             )
             self.db.add(record)
 
-        record.total_frames = (record.total_frames or 0) + 1
+        record.total_frames = (record.total_frames or 0) + count
         if is_compliant:
-            record.compliant_frames = (record.compliant_frames or 0) + 1
+            record.compliant_frames = (record.compliant_frames or 0) + count
 
         self.db.commit()
