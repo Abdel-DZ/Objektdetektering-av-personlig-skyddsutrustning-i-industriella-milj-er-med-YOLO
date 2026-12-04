@@ -12,3 +12,10 @@ node_modules/
 results/eval_model5*/*.mp4
 results/eval_model5*/predictions_cache.jsonl
 results/eval_model5*/*.log
+
+# Installed system (deployment/windows): build, certificates, logs, backups
+.venv/
+frontend/dist/
+backend/certs/
+backend/logs/
+backend/backups/

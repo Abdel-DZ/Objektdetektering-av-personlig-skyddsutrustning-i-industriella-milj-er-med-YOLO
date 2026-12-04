@@ -35,6 +35,7 @@ from api.engine_api import router as engine_router
 from api.incident_api import router as incident_router
 from api.notification_api import router as notification_router
 from api.camera_api import router as camera_router
+from api.system_api import router as system_router
 # DISABLED: realtime_api conflicts with liveview_api on ws://realtime/ws
 # from api.realtime_api import router as realtime_router
 
@@ -82,12 +83,32 @@ app.include_router(engine_router)
 app.include_router(incident_router)
 app.include_router(notification_router)
 app.include_router(camera_router)
+app.include_router(system_router)
 # DISABLED: app.include_router(realtime_router)
 
 
-@app.get("/")
-def root():
+@app.get("/health")
+def health():
     return {"status": "ok", "message": "SafetyVision backend is running"}
+
+
+# ------------------------------------------------------------
+# THE WEB APP ITSELF
+# After `npm run build` the finished frontend is in frontend/dist; the
+# backend then serves it too, so the whole system is one address
+# (https://<computer>:8443). Without a build, "/" only reports status.
+# FRONTEND_DIST overrides the folder.
+# ------------------------------------------------------------
+_DIST = os.path.abspath(os.getenv("FRONTEND_DIST") or
+                        os.path.join(os.path.dirname(__file__), "..", "frontend", "dist"))
+if os.path.isfile(os.path.join(_DIST, "index.html")):
+    from fastapi.staticfiles import StaticFiles
+    # Mounted last: every API route above is matched first
+    app.mount("/", StaticFiles(directory=_DIST, html=True), name="frontend")
+else:
+    @app.get("/")
+    def root():
+        return health()
 
 
 # ------------------------------------------------------------
@@ -95,6 +116,13 @@ def root():
 # so alarms do not depend on someone having the Live View open.
 # PPE_START_CAMERAS=0 turns this off (tests).
 # ------------------------------------------------------------
+@app.on_event("startup")
+def _start_backups():
+    if os.environ.get("PPE_START_CAMERAS", "1") != "0":
+        from engine.backup import start_daily_backups
+        start_daily_backups()
+
+
 @app.on_event("startup")
 def _start_cameras():
     if os.environ.get("PPE_START_CAMERAS", "1") != "0":
@@ -106,4 +134,6 @@ def _start_cameras():
 @app.on_event("shutdown")
 def _stop_cameras():
     from engine.camera_worker import stop_all
+    from engine.backup import stop_daily_backups
     stop_all()
+    stop_daily_backups()
