@@ -10,6 +10,7 @@ from ultralytics import YOLO
 from deep_sort_realtime.deepsort_tracker import DeepSort
 
 from engine.settings import get_detection_settings
+from realtime.device import resolve_device
 from realtime.reid import PersonGallery, appearance_feature
 from realtime.sahi import ExtraBox, MergedResult, extra_detections, predict_tiles
 
@@ -27,7 +28,9 @@ EXTRA_ID_OFFSET = 1_000_000
 class Pipeline:
     def __init__(self, model_path=None, confidence=None):
         det = get_detection_settings()
-        self.device = det.get("device")
+        # GPU / CPU (realtime/device.py starts CUDA before YOLO touches it)
+        self.device_setting = det.get("device")
+        self.device, self.device_label = resolve_device(self.device_setting)
         self.fixed_confidence = confidence
 
         # Load YOLO model
@@ -39,9 +42,8 @@ class Pipeline:
         # DEEPSORT TRACKER — runs in background to stabilize YOLO IDs
         # Corrects ID switches when persons move fast or disappear briefly
         # ------------------------------------------------------------
-        # Its appearance model follows DETECTION.device: on "cpu" it must not
-        # touch the GPU either (it defaults to CUDA and crashes on a bad GPU)
-        self.tracker = DeepSort(max_age=30, embedder_gpu=str(self.device).lower() != "cpu")
+        # Its appearance model runs on the same device as YOLO
+        self.tracker = self._new_tracker()
 
         # ------------------------------------------------------------
         # ID STABILIZATION MAP — maps YOLO IDs to stable DeepSORT IDs
@@ -65,10 +67,22 @@ class Pipeline:
         self.last_time = time.time()
         self.fps_update_interval = 1.0  # Update FPS every second
 
+    def _new_tracker(self):
+        return DeepSort(max_age=30, embedder_gpu=self.device != "cpu")
+
     def apply_settings(self, det=None):
-        """(Re)apply SAHI / re-ID settings, e.g. after a change in the UI.
-        Today's re-ID memory is kept when settings change."""
+        """(Re)apply device / SAHI / re-ID settings, e.g. after a change in
+        the UI. Today's re-ID memory is kept when settings change."""
         det = det or get_detection_settings()
+
+        # GPU <-> CPU: the tracker's appearance model must move as well
+        if hasattr(self, "tracker") and det.get("device") != self.device_setting:
+            self.device_setting = det.get("device")
+            device, self.device_label = resolve_device(self.device_setting)
+            if device != self.device:
+                self.device = device
+                self.tracker = self._new_tracker()
+                self.id_map = {}
         self.sahi = det["sahi"]
         if self.fixed_confidence is not None:
             self.confidence = self.fixed_confidence

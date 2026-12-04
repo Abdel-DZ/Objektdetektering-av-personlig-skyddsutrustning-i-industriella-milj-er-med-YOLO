@@ -322,6 +322,12 @@ def _collect_notifications(person_log):
     return out
 
 
+def live_device_label():
+    """What the running camera pipeline uses, e.g. "GPU: NVIDIA ...";
+    None while no camera is running."""
+    return getattr(_live_yolo, "device_label", None)
+
+
 def apply_live_settings():
     """Apply changed detection settings to the running live pipeline."""
     if _live_yolo is not None:

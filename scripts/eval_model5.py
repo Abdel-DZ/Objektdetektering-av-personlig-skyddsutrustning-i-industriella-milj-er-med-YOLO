@@ -28,6 +28,10 @@ import glob
 import os
 from collections import defaultdict
 
+# Load GPU kernels on demand: eager loading cost ~2.5 GB RAM and crashed
+# on a 7 GB laptop (see backend/realtime/device.py)
+os.environ.setdefault("CUDA_MODULE_LOADING", "LAZY")
+
 import numpy as np
 from ultralytics import YOLO
 

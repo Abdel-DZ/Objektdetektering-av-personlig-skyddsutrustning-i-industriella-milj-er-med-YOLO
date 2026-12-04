@@ -8,7 +8,7 @@
 import asyncio
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends, status
 from fastapi.responses import JSONResponse
-from typing import Optional
+from typing import Literal, Optional
 from pydantic import BaseModel, Field
 from application.services.liveview_service import LiveViewService
 from core.security import get_user_from_token, require_role, get_current_user
@@ -37,6 +37,7 @@ class DetectionSettingsRequest(BaseModel):
     reid_match_threshold: Optional[float] = Field(None, ge=0.5, le=0.99)
     ai_enabled: Optional[bool] = None
     ai_max_per_hour: Optional[int] = Field(None, ge=1, le=5000)
+    device: Optional[Literal["auto", "gpu", "cpu"]] = None
 
 
 @router.websocket("/ws")
@@ -143,6 +144,8 @@ def _settings_path():
 
 
 def _detection_view(det, user):
+    from realtime.device import normalize, gpu_available
+    from engine.engine import live_device_label
     from engine.settings import get_ai_review_settings
     from engine.ai_review import AlarmReviewer
     from engine.engine import get_reviewer
@@ -158,6 +161,9 @@ def _detection_view(det, user):
         "sahi_enabled": bool(det["sahi"].get("enabled")),
         "reid_enabled": bool(det["reid"].get("enabled")),
         "reid_match_threshold": float(det["reid"].get("match_threshold", 0.95)),
+        "device": normalize(det.get("device")),
+        "device_active": live_device_label(),
+        "gpu_available": gpu_available(),
         "can_edit": (user.role or "").lower() in ("admin", "manager"),
     }
 
@@ -186,6 +192,8 @@ async def update_detection_settings(
             reid["enabled"] = request.reid_enabled
         if request.reid_match_threshold is not None:
             reid["match_threshold"] = round(request.reid_match_threshold, 2)
+        if request.device is not None:
+            det["device"] = request.device
         ai = settings.setdefault("AI_REVIEW", {})
         if request.ai_enabled is not None:
             ai["enabled"] = request.ai_enabled

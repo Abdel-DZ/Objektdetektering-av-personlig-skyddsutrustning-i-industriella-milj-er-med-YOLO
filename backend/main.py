@@ -6,6 +6,12 @@
 # This is the main entry point for the backend server.
 # ------------------------------------------------------------
 
+import os
+
+# Before torch / ultralytics: load GPU kernels on demand, not all at once
+# (saves ~2.5 GB RAM and avoided crashes, see realtime/device.py)
+os.environ.setdefault("CUDA_MODULE_LOADING", "LAZY")
+
 import json
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware

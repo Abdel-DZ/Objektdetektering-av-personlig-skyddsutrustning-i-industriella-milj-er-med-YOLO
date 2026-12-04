@@ -29,13 +29,14 @@ export function DetectionSettings({ token, onUnauthorized }) {
         })
         .catch((e) => setMsg(e.message));
     load();
-    // AI usage and errors change while the camera runs
+    // AI usage, errors and the device in use change while the camera runs
     const timer = setInterval(() => {
       getDetectionSettings(token)
         .then((c) => setCfg((old) => ({ ...old, ai_used_last_hour: c.ai_used_last_hour,
-                                         ai_last_error: c.ai_last_error, ai_key_present: c.ai_key_present })))
+                                         ai_last_error: c.ai_last_error, ai_key_present: c.ai_key_present,
+                                         device_active: c.device_active })))
         .catch(() => {});
-    }, 30000);
+    }, 10000);
     return () => clearInterval(timer);
   }, [token]);
 
@@ -67,6 +68,26 @@ export function DetectionSettings({ token, onUnauthorized }) {
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <div>
+          <div style={row}>
+            <span style={{ width: 120 }}>Beräkning</span>
+            <select
+              value={cfg.device}
+              disabled={disabled}
+              onChange={(e) => save({ device: e.target.value })}
+              style={{ ...S.input, width: "auto", padding: "4px 8px" }}
+            >
+              <option value="auto">Auto (GPU om den finns)</option>
+              <option value="gpu" disabled={!cfg.gpu_available}>GPU</option>
+              <option value="cpu">CPU</option>
+            </select>
+          </div>
+          <div style={{ ...hint, marginLeft: 0 }}>
+            {cfg.device_active ? `Används nu: ${cfg.device_active}` : "Kameran är inte igång."}
+            {!cfg.gpu_available && " Ingen GPU hittades på datorn."}
+          </div>
+        </div>
+
         <div>
           <label style={row}>
             <input

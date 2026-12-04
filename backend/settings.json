@@ -59,7 +59,7 @@
             "match_threshold": 0.95,
             "min_gap_seconds": 0.5
         },
-        "device": "cpu"
+        "device": "auto"
     },
     "ALERTS": {
         "min_frames": 5,
