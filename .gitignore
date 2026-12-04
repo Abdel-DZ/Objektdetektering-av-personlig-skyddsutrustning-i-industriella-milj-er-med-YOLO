@@ -9,4 +9,6 @@ node_modules/
 .pytest_cache/
 
 # Annotated evaluation videos (large, regenerate with scripts/eval_model5.py)
-results/eval_model5/*.mp4
+results/eval_model5*/*.mp4
+results/eval_model5*/predictions_cache.jsonl
+results/eval_model5*/*.log

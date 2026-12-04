@@ -1,0 +1,14 @@
+class,gt,hits,misses,false_alarms
+person,3513,3044,469,740
+hands,2376,1951,425,332
+head,1745,1603,142,180
+face,1358,1230,128,94
+ear,1192,1007,185,141
+helmet,1062,809,253,329
+machinery,825,716,109,116
+safety_vest,754,620,134,183
+safety_shoes,610,363,247,143
+gloves,455,234,221,139
+face_mask,349,287,62,61
+goggles,303,199,104,71
+vehicle,245,158,87,50

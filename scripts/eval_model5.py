@@ -23,6 +23,7 @@
 
 import argparse
 import csv
+import json
 import glob
 import os
 from collections import defaultdict
@@ -34,6 +35,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
 DEFAULT_WEIGHTS = os.path.join(ROOT, "backend", "models", "model5.pt")
 OUT_DIR = os.path.join(ROOT, "results", "eval_model5")
+IMGSZ = 640
 
 THRESHOLDS = [0.1, 0.2, 0.3, 0.4, 0.5]
 IOU_MATCH = 0.5
@@ -130,21 +132,44 @@ def eval_images(model, data_root, imgsz, device, batch, limit=None):
     print(f"[1/2] {len(images)} test images, predicting once at conf={min(THRESHOLDS)} ...")
 
     names = model.names
+
+    # Resume: predictions are appended to a cache file after every batch,
+    # so a crashed run continues where it stopped instead of starting over.
+    cache_path = os.path.join(OUT_DIR, "predictions_cache.jsonl")
+    cache = {}
+    if os.path.isfile(cache_path):
+        with open(cache_path, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    row = json.loads(line)
+                    cache[row["img"]] = row["preds"]
+                except (ValueError, KeyError):
+                    break  # half-written last line after a crash
+        print(f"  resuming: {len(cache)} images already done")
+
+    todo = [p for p in images if os.path.basename(p) not in cache]
+    with open(cache_path, "a", encoding="utf-8") as cache_f:
+        for start in range(0, len(todo), batch):
+            chunk = todo[start:start + batch]
+            results = model.predict(chunk, conf=min(THRESHOLDS), imgsz=imgsz, device=device,
+                                    verbose=False)
+            for path, r in zip(chunk, results):
+                preds = [[int(c), float(s), *map(float, b)]
+                         for c, s, b in zip(r.boxes.cls.cpu().numpy(), r.boxes.conf.cpu().numpy(),
+                                            r.boxes.xyxyn.cpu().numpy())]
+                cache[os.path.basename(path)] = preds
+                cache_f.write(json.dumps({"img": os.path.basename(path), "preds": preds}) + "\n")
+            cache_f.flush()
+            print(f"  {len(images) - len(todo) + min(start + batch, len(todo))}/{len(images)}",
+                  end="\r", flush=True)
+
     gt_all, pred_all = [], []
-    for start in range(0, len(images), batch):
-        chunk = images[start:start + batch]
-        results = model.predict(chunk, conf=min(THRESHOLDS), imgsz=imgsz, device=device,
-                                verbose=False)
-        for path, r in zip(chunk, results):
-            stem = os.path.splitext(os.path.basename(path))[0]
-            gt = [(c, xywhn_to_xyxyn(*xywh))
-                  for c, *xywh in read_labels(os.path.join(lbl_dir, stem + ".txt"))]
-            preds = [(int(c), float(s), b)
-                     for c, s, b in zip(r.boxes.cls.cpu().numpy(), r.boxes.conf.cpu().numpy(),
-                                        r.boxes.xyxyn.cpu().numpy())]
-            gt_all.append(gt)
-            pred_all.append(preds)
-        print(f"  {min(start + batch, len(images))}/{len(images)}", end="\r")
+    for path in images:
+        stem = os.path.splitext(os.path.basename(path))[0]
+        gt_all.append([(c, xywhn_to_xyxyn(*xywh))
+                       for c, *xywh in read_labels(os.path.join(lbl_dir, stem + ".txt"))])
+        pred_all.append([(int(p[0]), float(p[1]), np.array(p[2:6]))
+                         for p in cache[os.path.basename(path)]])
     print()
 
     gt_count = defaultdict(int)
@@ -256,7 +281,7 @@ def pct(x):
 
 
 def write_report(img_res, video_rows, backend_conf):
-    lines = ["# Utvärdering av model5", ""]
+    lines = [f"# Utvärdering av model5 (imgsz {IMGSZ})", ""]
     if img_res:
         names, gt_count, gt_size_count, per_conf, n_img = img_res
         lines += [f"## Del 1: testbilder ({n_img} bilder, IoU ≥ {IOU_MATCH})", "",
@@ -340,9 +365,17 @@ def main():
     p.add_argument("--limit", type=int, help="only the first N test images (quick check)")
     p.add_argument("--max-frames", type=int, default=1500,
                    help="frames per video (0 = all); CPU runs ~1 frame/s")
+    p.add_argument("--out", help="output folder (default results/eval_model5, or _<imgsz> if not 640)")
     args = p.parse_args()
 
+    global OUT_DIR
+    if args.out:
+        OUT_DIR = args.out
+    elif args.imgsz != 640:
+        OUT_DIR = f"{OUT_DIR}_{args.imgsz}"
     os.makedirs(OUT_DIR, exist_ok=True)
+    global IMGSZ
+    IMGSZ = args.imgsz
     model = YOLO(args.weights)
     conf = backend_confidence()
 
