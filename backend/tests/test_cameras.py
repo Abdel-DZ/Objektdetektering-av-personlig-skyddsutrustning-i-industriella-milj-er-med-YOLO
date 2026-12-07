@@ -247,3 +247,9 @@ def test_overview_counts_survive_one_missed_picture():
     # After the window the empty pictures count again
     w._remember_counts([], now=103.0)
     assert w.overview(now=103.0)["persons"] == 0
+
+
+def test_picture_labels_use_our_person_number():
+    from engine.drawing import person_label
+    assert person_label({"id": 5, "conf": 0.874}) == "id:5 person 0.87"
+    assert person_label({"id": -900, "conf": 0.4}) == "person 0.40"   # not confirmed yet

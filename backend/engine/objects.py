@@ -99,6 +99,7 @@ def extract_objects_from_yolo(results, model, id_map=None):
             "h": h,
             "center": center,
             "conf": conf,
+            "cls_id": cls_id,       # for the box colour (engine/drawing.py)
             "has_ppe": has_ppe,
             "bbox": np.array([x1, y1, x2, y2])  # Keep original for compatibility
         })

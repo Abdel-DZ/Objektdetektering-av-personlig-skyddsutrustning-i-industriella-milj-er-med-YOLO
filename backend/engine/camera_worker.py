@@ -31,6 +31,7 @@ from realtime.pipeline import Pipeline
 
 from .ai_review import AlarmReviewer, crop_person
 from .alerts import evaluate_all_alerts
+from .drawing import draw_boxes
 from .frame_state import build_frame_state
 from .notify import Notifier
 from .objects import extract_objects_from_yolo, match_objects
@@ -499,7 +500,13 @@ class CameraWorker:
                 "notify_status": alert.get("notify_status"),
             })
 
-        ok, buffer = cv2.imencode(".jpg", results[0].plot())
+        try:
+            # orig_img = the picture the boxes belong to; our person numbers
+            picture = draw_boxes(getattr(results[0], "orig_img", frame), objects, persons)
+        except Exception as e:
+            logger.error(f"Drawing boxes failed: {e}")
+            picture = results[0].plot()
+        ok, buffer = cv2.imencode(".jpg", picture)
         now = time.time()
         fps = 1.0 / (now - self.last_time) if now > self.last_time else 0
         self.last_time = now
