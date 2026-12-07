@@ -8,6 +8,7 @@
 # Run from the backend/ folder:
 #   python create_user.py admin@example.com "Full Name" admin
 # The password is asked for interactively (not stored in shell history).
+# Run it again with an existing email to set a new password (forgotten).
 # ------------------------------------------------------------
 
 import sys
@@ -46,9 +47,14 @@ def main():
     db = SessionLocal()
     try:
         repo = UserRepositoryImpl(db)
-        if repo.get_user_by_email(email):
-            print(f"A user with email {email} already exists.")
-            sys.exit(1)
+        existing = repo.get_user_by_email(email)
+        if existing:
+            # Same email again = set a new password (forgotten password)
+            from core.security import hash_password
+            existing.password = hash_password(password)
+            db.commit()
+            print(f"New password set for {email} (role {existing.role}, role not changed)")
+            return
         user = repo.create_user(data)
         print(f"Created user id={user.id} email={user.email} role={user.role}")
     finally:
