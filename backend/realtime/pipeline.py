@@ -174,6 +174,7 @@ class Pipeline:
             # BUILD ID MAP — match YOLO ID to stable DeepSORT ID via IoU
             # Stable ID survives even if YOLO assigns new ID next frame
             # ------------------------------------------------------------
+            matched = []     # (yolo_id, track, box)
             for i, yolo_id in enumerate(yolo_ids):
                 if i >= len(detections):
                     break
@@ -198,11 +199,21 @@ class Pipeline:
                         best_iou, best_track = iou, track
                 if best_track is None:
                     continue
-                if self.gallery is None:
-                    self.id_map[yolo_id] = best_track.track_id
-                else:
-                    feat = self._feature(frame, dx1, dy1, dx2, dy2)
-                    self.id_map[yolo_id] = self.gallery.assign(best_track.track_id, feat, now)
+                matched.append((yolo_id, best_track, (dx1, dy1, dx2, dy2)))
+
+            if self.gallery is None:
+                for yolo_id, track, _ in matched:
+                    self.id_map[yolo_id] = track.track_id
+            else:
+                # Known tracks first, then new ones: a new track may take
+                # over a person id only if no other box in this picture has it
+                matched.sort(key=lambda m: not self.gallery.known(m[1].track_id))
+                taken = set()
+                for yolo_id, track, box in matched:
+                    feat = self._feature(frame, *box)
+                    pid = self.gallery.assign(track.track_id, feat, now, box=box, taken=taken)
+                    taken.add(pid)
+                    self.id_map[yolo_id] = pid
 
         # NOTE: the safety engine is run by the caller (engine.engine),
         # so it is not evaluated twice per frame.
