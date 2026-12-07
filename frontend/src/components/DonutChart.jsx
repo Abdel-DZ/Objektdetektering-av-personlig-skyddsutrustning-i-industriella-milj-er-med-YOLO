@@ -35,10 +35,17 @@ export function DonutChart({ segments, size = 120 }) {
     const large = end - start > Math.PI ? 1 : 0;
     const active = hoverLabel === seg.label;
 
+    // One segment = 100 %: an arc that starts and ends at the same point
+    // draws nothing in SVG, so draw a full circle instead
+    const full = seg.value >= total;
+    const d = full
+      ? `M ${cx} ${cy - r} A ${r} ${r} 0 1 1 ${cx} ${cy + r} A ${r} ${r} 0 1 1 ${cx} ${cy - r} Z`
+      : `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} Z`;
+
     return (
       <path
         key={seg.label}
-        d={`M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} Z`}
+        d={d}
         fill={seg.color}
         opacity={active ? 1 : 0.75}
         style={{ cursor: "default", transition: "opacity 0.15s" }}
