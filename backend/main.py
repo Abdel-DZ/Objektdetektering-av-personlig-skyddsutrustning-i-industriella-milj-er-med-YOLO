@@ -11,6 +11,9 @@ import os
 # Before torch / ultralytics: load GPU kernels on demand, not all at once
 # (saves ~2.5 GB RAM and avoided crashes, see realtime/device.py)
 os.environ.setdefault("CUDA_MODULE_LOADING", "LAZY")
+# torch and OpenCV/numpy (conda) both bring Intel's OpenMP library; without
+# this the process stops with "OMP: Error #15" when the first camera starts
+os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 
 import json
 from fastapi import FastAPI
