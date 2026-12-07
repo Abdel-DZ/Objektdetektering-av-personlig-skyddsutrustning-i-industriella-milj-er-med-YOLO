@@ -18,8 +18,15 @@ GREEN = (0, 170, 0)
 GREY = (128, 128, 128)
 
 
+def _number(pid):
+    try:
+        return int(pid)
+    except (TypeError, ValueError):
+        return 0
+
+
 def person_label(obj):
-    if obj["id"] > 0:
+    if _number(obj["id"]) > 0:
         return f"id:{obj['id']} person {obj['conf']:.2f}"
     return f"person {obj['conf']:.2f}"
 
@@ -34,7 +41,7 @@ def draw_boxes(frame, objects, persons):
     for obj in sorted(objects, key=lambda o: o["class"] == "person"):
         box = [obj["x"], obj["y"], obj["x"] + obj["w"], obj["y"] + obj["h"]]
         if obj["class"] == "person":
-            if obj["id"] <= 0:
+            if _number(obj["id"]) <= 0:
                 color = GREY
             else:
                 color = GREEN if ok_by_id.get(obj["id"], True) else RED

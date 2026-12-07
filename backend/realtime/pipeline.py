@@ -203,7 +203,11 @@ class Pipeline:
 
             if self.gallery is None:
                 for yolo_id, track, _ in matched:
-                    self.id_map[yolo_id] = track.track_id
+                    # DeepSORT gives ids as text ("12"); persons are numbers everywhere
+                    try:
+                        self.id_map[yolo_id] = int(track.track_id)
+                    except (TypeError, ValueError):
+                        self.id_map[yolo_id] = track.track_id
             else:
                 # Known tracks first, then new ones: a new track may take
                 # over a person id only if no other box in this picture has it

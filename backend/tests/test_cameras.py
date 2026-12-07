@@ -253,3 +253,4 @@ def test_picture_labels_use_our_person_number():
     from engine.drawing import person_label
     assert person_label({"id": 5, "conf": 0.874}) == "id:5 person 0.87"
     assert person_label({"id": -900, "conf": 0.4}) == "person 0.40"   # not confirmed yet
+    assert person_label({"id": "12", "conf": 0.5}) == "id:12 person 0.50"  # re-ID off: text id
