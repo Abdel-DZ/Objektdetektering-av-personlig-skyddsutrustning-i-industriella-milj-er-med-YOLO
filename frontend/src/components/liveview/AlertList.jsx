@@ -6,6 +6,7 @@
 // ------------------------------------------------------------
 
 import React from "react";
+import { describeSv, severitySv } from "../../utils/sv";
 import { SEV_COLOR } from "../../components/Styles";
 
 // Claude's verdict on a PPE alarm (backend/engine/ai_review.py)
@@ -59,7 +60,7 @@ export default function AlertList({ alerts }) {
             color: "#6B7280",
           }}
         >
-          Aktiva Alerts
+          Aktiva larm
         </span>
 
         <span
@@ -117,7 +118,7 @@ export default function AlertList({ alerts }) {
                   textTransform: "uppercase",
                 }}
               >
-                {alert.severity}
+                {severitySv(alert.severity)}
               </span>
 
               <span
@@ -133,7 +134,7 @@ export default function AlertList({ alerts }) {
 
             {/* Description */}
             <div style={{ fontSize: 12, color: "#D1D5DB", lineHeight: 1.4 }}>
-              {alert.description}
+              {describeSv(alert.description)}
             </div>
 
             {/* AI review (Claude) */}

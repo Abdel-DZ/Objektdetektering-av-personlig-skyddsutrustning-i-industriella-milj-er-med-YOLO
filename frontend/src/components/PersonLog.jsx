@@ -8,6 +8,7 @@
 // ------------------------------------------------------------
 
 import React, { useEffect, useState } from "react";
+import { itemSv, itemTitle } from "../utils/sv";
 import { S } from "./Styles";
 import { getPersonLog } from "../../api/incidents";
 import { AI_BADGE, NOTIFY_BADGE } from "./liveview/AlertList";
@@ -73,7 +74,7 @@ export function PersonLog() {
           day,
           `"${r.camera}"`,
           r.person,
-          `"${r.missing.join(", ")}"`,
+          `"${r.missing.map(itemSv).join(", ")}"`,
           hhmm(r.started_at),
           hhmm(r.ended_at),
           r.duration_seconds != null ? Math.round(r.duration_seconds / 60) : "",
@@ -152,7 +153,7 @@ export function PersonLog() {
                     <td style={S.td}>
                       {r.missing.map((m) => (
                         <span key={m} style={{ ...S.tag("warning"), marginRight: 6 }}>
-                          {m.replace(/_/g, " ")}
+                          {itemTitle(m)}
                         </span>
                       ))}
                     </td>

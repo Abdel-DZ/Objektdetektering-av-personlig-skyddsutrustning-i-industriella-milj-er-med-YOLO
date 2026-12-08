@@ -6,10 +6,11 @@
 // ------------------------------------------------------------
 
 import React from "react";
+import { itemTitle, profileSv } from "../../utils/sv";
 import { RiskBadge } from "../../components/RiskBadge";
 
 const CAM_COLOR = { running: "#22C55E", starting: "#FACC15", error: "#EF4444", stopped: "#6B7280" };
-const CAM_TEXT = { running: "ONLINE", starting: "STARTAR", error: "FEL", stopped: "AV" };
+const CAM_TEXT = { running: "IGÅNG", starting: "STARTAR", error: "FEL", stopped: "AV" };
 
 export default function LiveStats({
   fps,
@@ -50,7 +51,7 @@ export default function LiveStats({
           color: "#4B5563",
         }}
       >
-        Live View
+        Live
       </div>
 
       <div style={{ flex: 1 }} />
@@ -73,12 +74,12 @@ export default function LiveStats({
 
         {/* FPS */}
         <span style={{ color: "#6B7280" }}>
-          FPS: <span style={{ color: "#E5E7EB" }}>{fps}</span>
+          BILDER/S: <span style={{ color: "#E5E7EB" }}>{fps}</span>
         </span>
 
         {/* Frame number */}
         <span style={{ color: "#6B7280" }}>
-          FRAME: <span style={{ color: "#E5E7EB" }}>{frame}</span>
+          BILDRUTA: <span style={{ color: "#E5E7EB" }}>{frame}</span>
         </span>
 
         {/* ------------------------------------------------------------
@@ -103,7 +104,7 @@ export default function LiveStats({
         >
           {profiles.map((p) => (
             <option key={p} value={p}>
-              {p.toUpperCase()}
+              {profileSv(p).toUpperCase()}
             </option>
           ))}
         </select>
@@ -151,7 +152,7 @@ export default function LiveStats({
                 letterSpacing: 1,
               }}
             >
-              {item}
+              {itemTitle(item)}
             </span>
           ))}
         </div>

@@ -7,6 +7,7 @@
 // ------------------------------------------------------------
 
 import React, { useState } from "react";
+import { profileSv } from "../../utils/sv";
 import { S } from "../Styles";
 import { addCamera, deleteCamera, updateCamera } from "../../../api/cameras";
 
@@ -81,7 +82,7 @@ export function CameraSettings({ token, cameras, canEdit, onChanged }) {
                 }}
               />
               <select
-                title="PPE-krav för den här kameran"
+                title="Krav på skyddsutrustning för den här kameran"
                 style={{ ...input, width: 120 }}
                 value={c.ppe_profile}
                 disabled={busy}
@@ -89,7 +90,7 @@ export function CameraSettings({ token, cameras, canEdit, onChanged }) {
               >
                 {PROFILES.map((p) => (
                   <option key={p} value={p}>
-                    {p === "global" ? "PPE: globalt" : `PPE: ${p}`}
+                    {`Profil: ${profileSv(p)}`}
                   </option>
                 ))}
               </select>

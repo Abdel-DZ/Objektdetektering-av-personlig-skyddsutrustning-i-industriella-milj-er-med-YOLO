@@ -7,7 +7,7 @@ const H = 260; // Total chart height
 // Padding around the chart drawing area
 const PAD = { l: 60, r: 10, t: 20, b: 40 };
 
-export function BarChart({ data, valueKey, labelKey, color = "#ef4444" }) {
+export function BarChart({ data, valueKey, labelKey, color = "#ef4444", valueLabel }) {
   // ------------------------------------------------------------
   // TOOLTIP STATE
   // ------------------------------------------------------------
@@ -218,7 +218,7 @@ export function BarChart({ data, valueKey, labelKey, color = "#ef4444" }) {
         >
           <div>{hover.label}</div>
           <div style={{ color: color }}>
-            {valueKey} : {hover.value}
+            {valueLabel || valueKey} : {hover.value}
           </div>
         </div>
       )}

@@ -104,7 +104,7 @@ export function DetectionSettings({ token, onUnauthorized }) {
             </select>
           </div>
           <div style={{ ...hint, marginLeft: 0 }}>
-            Datorns kraft delas mellan alla kameror. Lägre = plats för fler kameror. 10 räcker för PPE.
+            Datorns kraft delas mellan alla kameror. Lägre = plats för fler kameror. 10 räcker för skyddsutrustning.
           </div>
         </div>
 

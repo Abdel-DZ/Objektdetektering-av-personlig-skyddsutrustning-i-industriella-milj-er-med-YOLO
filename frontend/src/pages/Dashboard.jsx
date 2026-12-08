@@ -123,17 +123,17 @@ export function DashboardPage() {
 
   const typeBreakdown = [
     {
-      label: "PPE Missing",
+      label: "Skyddsutrustning saknas",
       value: Math.round((totalPpe / grandTotal) * 100),
       color: "#FACC15",
     },
     {
-      label: "Danger",
+      label: "Fara",
       value: Math.round((totalDangers / grandTotal) * 100),
       color: "#F97316",
     },
     {
-      label: "Critical",
+      label: "Kritisk",
       value: Math.round((totalCriticals / grandTotal) * 100),
       color: "#EF4444",
     },
@@ -235,7 +235,7 @@ export function DashboardPage() {
             color: "#94A3B8",
           }}
         >
-          Analytics & Statistics
+          Analys & statistik
           {cameras.length > 1 && (
             <select
               value={cameraId}
@@ -277,28 +277,28 @@ export function DashboardPage() {
           icon="warning"
           value={alertsToday}
           diff={alertsDiff}
-          label="Total Incidents Today"
+          label="Händelser i dag"
           color="#EF4444"
         />
         <KpiCard
           icon="check_circle"
           value={ppeToday != null ? `${ppeToday}%` : "–"}
           diff={ppeDiff}
-          label="PPE Compliance Today"
+          label="Följde reglerna i dag"
           color="#22C55E"
         />
         <KpiCard
           icon="shield"
           value={totalCriticals}
           diff={0}
-          label="Critical This Week"
+          label="Kritiska denna vecka"
           color="#FACC15"
         />
         <KpiCard
           icon="calendar_today"
           value={avg7}
           diff={0}
-          label="7-Day Average"
+          label="Snitt per dag (7 dagar)"
           color="#3B82F6"
         />
       </div>
@@ -314,11 +314,12 @@ export function DashboardPage() {
       >
         <div style={{ ...S.panel, padding: 22, minHeight: 340 }}>
           <div style={{ ...S.panelTitle, marginBottom: 16 }}>
-            Incidents Per Day (Last 7 Days)
+            Händelser per dag (senaste 7 dagarna)
           </div>
           <BarChart
             data={chartData}
             valueKey="total_incidents"
+            valueLabel="Händelser"
             labelKey="shortLabel"
             color="#EF4444"
             height={240}
@@ -326,11 +327,12 @@ export function DashboardPage() {
         </div>
         <div style={{ ...S.panel, padding: 22, minHeight: 340 }}>
           <div style={{ ...S.panelTitle, marginBottom: 16 }}>
-            PPE Compliance Trend
+            Följde reglerna per dag (%)
           </div>
           <LineChart
             data={chartData}
             valueKey="ppe_compliance"
+            valueLabel="Följde reglerna"
             labelKey="shortLabel"
             color="#22C55E"
             height={240}
@@ -347,7 +349,7 @@ export function DashboardPage() {
         {/* DONUT PANEL */}
         <div style={{ ...S.panel, padding: 22, minHeight: 340 }}>
           <div style={{ ...S.panelTitle, marginBottom: 16 }}>
-            Incident Type Distribution
+            Fördelning per typ
           </div>
 
           <div
@@ -370,7 +372,7 @@ export function DashboardPage() {
                 segments={
                   typeBreakdown.filter((s) => s.value > 0).length > 0
                     ? typeBreakdown.filter((s) => s.value > 0)
-                    : [{ label: "No data", value: 100, color: "#1F2937" }]
+                    : [{ label: "Ingen data", value: 100, color: "#1F2937" }]
                 }
                 size={TOTAL_H - ROW_PAD_H * 2}
               />
@@ -435,7 +437,7 @@ export function DashboardPage() {
         {/* SUMMARY PANEL */}
         <div style={{ ...S.panel, padding: 22, minHeight: 340 }}>
           <div style={{ ...S.panelTitle, marginBottom: 20 }}>
-            Summary — Vecka {weekNumber}
+            Sammanfattning — vecka {weekNumber}
           </div>
 
           <div
@@ -448,23 +450,23 @@ export function DashboardPage() {
           >
             {[
               {
-                label: "Total Incidents",
+                label: "Händelser totalt",
                 value: summary.total || 0,
                 color: "#EF4444",
               },
-              { label: "PPE Violations", value: totalPpe, color: "#FACC15" },
+              { label: "Saknad skyddsutrustning", value: totalPpe, color: "#FACC15" },
               {
-                label: "Critical Incidents",
+                label: "Kritiska händelser",
                 value: totalCriticals,
                 color: "#EF4444",
               },
               {
-                label: "Worst Day",
+                label: "Sämsta dag",
                 value: formatDate(summary.worst_day),
                 color: "#F97316",
               },
               {
-                label: "Best Day",
+                label: "Bästa dag",
                 value: formatDate(summary.best_day),
                 color: "#22C55E",
               },

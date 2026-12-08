@@ -104,7 +104,7 @@ export function LoginPage({ onLogin }) {
               textTransform: "uppercase",
             }}
           >
-            Industrial Control Dashboard
+            Övervakning av skyddsutrustning
           </div>
         </div>
 

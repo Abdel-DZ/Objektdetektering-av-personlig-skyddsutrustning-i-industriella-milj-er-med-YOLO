@@ -56,7 +56,7 @@ export default function App() {
   if (!auth) return <LoginPage onLogin={handleLogin} />;
 
   // Page labels for nav
-  const PAGES = { live: "Live View", dashboard: "Analytics", logs: "Logs" };
+  const PAGES = { live: "Live", dashboard: "Analys", logs: "Loggar" };
 
   // Role-based page access control
   const ROLE_ACCESS = {
@@ -142,7 +142,7 @@ export default function App() {
             }}
             onClick={handleLogout}
           >
-            LOGOUT
+            LOGGA UT
           </button>
         </div>
       </nav>

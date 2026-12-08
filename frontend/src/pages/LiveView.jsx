@@ -7,6 +7,7 @@
 // ------------------------------------------------------------
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { itemTitle } from "../utils/sv";
 import { S } from "../components/Styles";
 import { CameraFeed, AlertList, LiveStats } from "../components/liveview";
 import { DetectionSettings } from "../components/liveview/DetectionSettings";
@@ -173,7 +174,7 @@ export function LiveViewPage({ token, onUnauthorized }) {
   // FORMAT PPE COLUMN LABEL — capitalize and replace underscores
   // ------------------------------------------------------------
   const formatPpeLabel = (item) =>
-    item.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    itemTitle(item);
 
   return (
     <div style={S.page}>
@@ -215,14 +216,14 @@ export function LiveViewPage({ token, onUnauthorized }) {
                 value: persons.length,
                 color: "#3B82F6",
               },
-              { label: "PPE-FEL", value: ppeErrors, color: "#EF4444" },
+              { label: "SAKNAR SKYDD", value: ppeErrors, color: "#EF4444" },
               {
-                label: "AKTIVA ALERTS",
+                label: "AKTIVA LARM",
                 value: alerts.filter((a) => a.severity !== "info").length,
                 color: "#FACC15",
               },
               {
-                label: "COMPLIANCE",
+                label: "FÖLJER REGLERNA",
                 value:
                   persons.length > 0
                     ? `${Math.round((persons.filter((p) => p.ppe).length / persons.length) * 100)}%`
@@ -310,7 +311,7 @@ export function LiveViewPage({ token, onUnauthorized }) {
           <div>
             {/* TITLE — outside panel box, same style as other page titles */}
             <div style={{ ...S.panelTitle, marginBottom: 12 }}>
-              PPE Status by Person
+              Skyddsutrustning per person
             </div>
 
             {/* TABLE BOX */}
@@ -346,7 +347,7 @@ export function LiveViewPage({ token, onUnauthorized }) {
                       persons.map((p, i) => (
                         <tr key={i}>
                           <td style={{ ...S.td, color: "#94A3B8" }}>
-                            {p.label}
+                            {Number(p.id) > 0 ? `Person ${p.id}` : "Ny person"}
                           </td>
                           {requiredPpe.map((item) => {
                             const has = p.ppe_status?.[item] ?? false;

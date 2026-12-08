@@ -1,4 +1,5 @@
 // src/pages/LogsPage.jsx
+import { describeSv, severitySv, typeSv } from "../utils/sv";
 import React, { useState, useEffect } from "react";
 import { S } from "../components/Styles";
 import { fmt } from "../utils/fmt";
@@ -91,18 +92,18 @@ function EventLog() {
   // ------------------------------------------------------------
   function exportCSV() {
     const header =
-      "ID,Timestamp,Type,Severity,Description,Person,Frame,Duration\n";
+      "ID,Tid,Typ,Nivå,Beskrivning,Person,Bildruta,Varaktighet (s)\n";
     const rows = filtered
       .map(
         (a) =>
-          `${a.id},${a.started_at},${a.type},${a.severity},"${a.description}",${a.person_id},${a.frame_id},${a.duration_seconds ?? ""}`,
+          `${a.id},${a.started_at},${typeSv(a.type)},${severitySv(a.severity)},"${describeSv(a.description)}",${a.person_id},${a.frame_id},${a.duration_seconds ?? ""}`,
       )
       .join("\n");
     const blob = new Blob([header + rows], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "safety_logs.csv";
+    link.download = "sakerhetsloggar.csv";
     link.click();
   }
 
@@ -162,8 +163,8 @@ function EventLog() {
             color: "#4B5563",
           }}
         >
-          Logs / History —{" "}
-          <span style={{ color: "#6B7280" }}>{total} events</span>
+          Loggar / historik —{" "}
+          <span style={{ color: "#6B7280" }}>{total} händelser</span>
         </div>
         <button style={S.btn("secondary")} onClick={exportCSV}>
           ⬇ Exportera CSV
@@ -200,10 +201,11 @@ function EventLog() {
             setPage(0);
           }}
         >
-          <option value="all">Alla Severity</option>
-          <option value="critical">Critical</option>
-          <option value="danger">Danger</option>
-          <option value="warning">Warning</option>
+          <option value="all">Alla nivåer</option>
+          <option value="critical">Kritisk</option>
+          <option value="danger">Fara</option>
+          <option value="warning">Varning</option>
+          <option value="info">Info</option>
         </select>
         <select
           style={selectStyle}
@@ -213,10 +215,10 @@ function EventLog() {
             setPage(0);
           }}
         >
-          <option value="all">Alla Typer</option>
-          <option value="ppe">PPE</option>
-          <option value="zone">Zone</option>
-          <option value="machine">Machine</option>
+          <option value="all">Alla typer</option>
+          <option value="ppe">Skyddsutrustning</option>
+          <option value="zone">Riskzon</option>
+          <option value="machine">Maskin</option>
         </select>
         <input
           style={{ ...S.input, width: 150, padding: "8px 12px" }}
@@ -258,15 +260,15 @@ function EventLog() {
             <thead>
               <tr>
                 {[
-                  "Timestamp",
-                  "Type",
-                  "Severity",
+                  "Tid",
+                  "Slag",
+                  "Nivå",
                   "Typ",
                   "Beskrivning",
                   "Kamera",
                   "Person",
-                  "Frame",
-                  "Duration",
+                  "Bildruta",
+                  "Varaktighet",
                 ].map((h) => (
                   <th key={h} style={S.th}>
                     {h}
@@ -301,21 +303,21 @@ function EventLog() {
                         border: `1px solid ${a.severity === "info" ? "#22C55E44" : "#EF444444"}`,
                       }}
                     >
-                      {a.severity === "info" ? "EVENT" : "ALERT"}
+                      {a.severity === "info" ? "HÄNDELSE" : "LARM"}
                     </span>
                   </td>
 
                   {/* Severity */}
                   <td style={S.td}>
-                    <span style={S.tag(a.severity)}>{a.severity}</span>
+                    <span style={S.tag(a.severity)}>{severitySv(a.severity)}</span>
                   </td>
 
                   {/* Typ (a.type) */}
-                  <td style={{ ...S.td, color: "#9CA3AF" }}>{a.type}</td>
+                  <td style={{ ...S.td, color: "#9CA3AF" }}>{typeSv(a.type)}</td>
 
                   {/* Beskrivning */}
                   <td style={{ ...S.td, color: "#D1D5DB", maxWidth: 260 }}>
-                    {a.description}
+                    {describeSv(a.description)}
                   </td>
 
                   {/* Kamera */}

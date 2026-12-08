@@ -20,6 +20,7 @@ export function LineChart({
   labelKey,
   color = "#22c55e",
   valueFormatter,
+  valueLabel,
 }) {
   // ------------------------------------------------------------
   // TOOLTIP STATE
@@ -298,7 +299,7 @@ export function LineChart({
         >
           <div>{hover.label}</div>
           <div style={{ color: color }}>
-            {valueKey} : {formatValue(hover.value)}
+            {valueLabel || valueKey} : {formatValue(hover.value)}
           </div>
         </div>
       )}

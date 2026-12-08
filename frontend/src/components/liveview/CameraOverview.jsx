@@ -70,7 +70,7 @@ export function CameraOverview({ token, onOpen }) {
               <div style={{ flex: 1 }} />
               <span style={{ color: "#94A3B8" }}>{c.persons} pers.</span>
               <span style={{ color: c.violations ? "#EF4444" : "#22C55E", fontWeight: 600 }}>
-                {c.violations ? `${c.violations} utan PPE` : "OK"}
+                {c.violations ? `${c.violations} utan skydd` : "OK"}
               </span>
             </div>
           </div>

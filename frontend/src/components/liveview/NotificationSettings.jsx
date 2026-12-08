@@ -77,7 +77,7 @@ export function NotificationSettings({ token, aiActive }) {
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <label style={row}>
           <input type="checkbox" checked={cfg.enabled} onChange={(e) => save({ enabled: e.target.checked })} />
-          Skicka avisering vid PPE-larm
+          Skicka avisering vid larm om skyddsutrustning
         </label>
         <div style={{ ...hint, marginTop: -8, marginLeft: 26 }}>
           Ett meddelande per person och period — inte per bildruta. Ingen bild skickas.
